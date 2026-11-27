@@ -1,0 +1,12 @@
+{"city":"seattle","name":"Seattle, WA","bbox":[47.49,-122.44,47.735,-122.235],"built":"2026-11-26","source":"Wikimedia Commons (sample subset for tests)",
+ "fields":["title","year","circa","lat","lon","desc","artist","license","w","h"],
+ "photos":[
+  ["Pike Place Market 1912 sample.jpg",1912,1,47.6095,-122.3420,"Market arcade, looking north","Seattle Municipal Archives","CC BY 2.0",1600,1100],
+  ["Pike Place 1919 sample.jpg",1919,0,47.6099,-122.3418,"Looking north from Stewart Street","Seattle Municipal Archives","CC BY 2.0",1600,1100],
+  ["Public Market 1937 sample.jpg",1937,0,47.6097,-122.3424,"Public Market Center sign","","Public domain",1200,900],
+  ["Waterfront 1978 sample.jpg",1978,0,47.6090,-122.3430,"Alaskan Way viaduct and piers","","CC BY-SA 3.0",1200,800],
+  ["Pike Place Market 2009 sample.jpg",2009,0,47.6098,-122.3421,"Crowds at the fish market","Flickr user","CC BY 2.0",2000,1500],
+  ["Pike Place Market 2024 sample.jpg",2024,0,47.6096,-122.3423,"Gum wall alley","","CC BY-SA 4.0",3000,2000],
+  ["Space Needle 1962 sample.jpg",1962,0,47.6205,-122.3493,"Century 21 Exposition","","Public domain",1200,900],
+  ["Space Needle 1999 sample.jpg",1999,0,47.6206,-122.3490,"From Kerry Park","","CC BY 2.0",1600,1200]
+ ]}

@@ -7,6 +7,9 @@
 <meta name="theme-color" content="#000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
     --fg: #fff; --dim: rgba(255,255,255,.65); --bg: #000;
@@ -130,6 +133,7 @@
 <body>
 <div id="stage">
   <video id="cam" autoplay playsinline muted></video>
+  <img id="nowImg" class="layer" alt="" style="transition:none;filter:none">
   <img id="layerA" class="layer old" alt="">
   <img id="layerB" class="layer old" alt="">
   <div id="vignette"></div>
@@ -164,6 +168,7 @@
         <button class="pill" data-r="3000">3 km</button>
       </div>
       <div class="pills">
+        <button class="pill" id="vintage" title="Only photos older than 30 years">Vintage</button>
         <button class="pill" id="aim" title="Only show photos in the direction you're pointing">Aim</button>
         <button class="pill" id="relocate" title="Refresh location">⟳</button>
       </div>
@@ -180,11 +185,17 @@
         <input id="q" placeholder="…or type a place (e.g. Pike Place Market)">
         <button class="btn ghost" id="go">Go</button>
       </div>
-      <div class="demos">
-        <button class="pill" data-ll="47.6097,-122.3422,Pike Place Market">Pike Place Market</button>
-        <button class="pill" data-ll="40.7580,-73.9855,Times Square">Times Square</button>
-        <button class="pill" data-ll="48.8584,2.2945,Eiffel Tower">Eiffel Tower</button>
-        <button class="pill" data-ll="51.5007,-0.1246,Westminster">Westminster</button>
+      <div class="demos" id="demos"></div>
+      <div id="testbox" style="margin-top:14px;padding:12px;border:1px dashed var(--stroke);border-radius:14px">
+        <div style="font-weight:600;margin-bottom:6px">Not at the place? Test mode</div>
+        <div style="color:var(--dim);font-size:13px;margin-bottom:8px">Pretend you're standing at a spot. The "now" view becomes a sample picture instead of the camera.</div>
+        <div class="row">
+          <select id="testSpot" style="flex:1;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:#0d0d0d;color:#fff;font-size:15px"></select>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ghost" id="testNewest" style="flex:1;margin:0">Use newest archive photo as view</button>
+          <label class="btn ghost" style="flex:1;margin:0;text-align:center">Use my photo<input id="testFile" type="file" accept="image/*" style="display:none"></label>
+        </div>
       </div>
       <div class="fine">Camera and compass need HTTPS and a phone. On a laptop, use a demo location — the live view just won't have a camera behind it.</div>
     </div>
@@ -195,7 +206,9 @@
 (() => {
   // ---------- State ----------
   const S = {
-    lat: null, lon: null, placeName: '', radius: 400, aim: false, heading: null,
+    lat: null, lon: null, placeName: '', radius: 400, aim: false, vintage: false, heading: null,
+    cities: [], indexes: {}, source: '',
+    test: null,   // { nowUrl, nowLabel } when simulating a location
     photos: [],      // all fetched, sorted newest -> oldest
     view: [],        // filtered by aim
     idx: -1,         // -1 = now (live camera); 0..n-1 = view[idx]
@@ -305,6 +318,39 @@
     return out;
   }
 
+  // ---------- City indexes (data/cities.json + data/<slug>.json) ----------
+  const inBox = (c, lat, lon) => lat >= c.bbox[0] && lon >= c.bbox[1] && lat <= c.bbox[2] && lon <= c.bbox[3];
+  async function loadCities() {
+    try { const j = await (await fetch('data/cities.json', { cache: 'no-cache' })).json(); S.cities = j.cities || []; } catch { S.cities = []; }
+    const d = $('demos'); d.innerHTML = '';
+    for (const c of S.cities.filter(c => c.indexed).concat(S.cities.filter(c => !c.indexed)).slice(0, 3))
+      for (const [n, la, lo] of (c.spots || []).slice(0, c.indexed ? 6 : 1)) {
+        const b = document.createElement('button'); b.className = 'pill'; b.textContent = n; b.dataset.ll = `${la},${lo},${n}`; d.appendChild(b);
+      }
+    bindDemos();
+    const sel = $('testSpot'); sel.innerHTML = '';
+    for (const c of S.cities) for (const [n, la, lo] of (c.spots || [])) { const o = document.createElement('option'); o.value = `${la},${lo},${n}`; o.textContent = `${n} — ${c.name.split(',')[0]}${c.indexed ? '' : ' (live API)'}`; sel.appendChild(o); }
+  }
+  function cityFor(lat, lon) { return S.cities.find(c => c.indexed && inBox(c, lat, lon)); }
+  async function loadIndex(city) {
+    if (S.indexes[city.slug]) return S.indexes[city.slug];
+    const j = await (await fetch(`data/${city.slug}.json`)).json();
+    const photos = (j.photos || []).map(r => ({ title: r[0].replace(/\.[a-z]+$/i, '').replace(/_/g, ' '), file: r[0], year: r[1], circa: !!r[2], lat: r[3], lon: r[4], desc: r[5], artist: r[6], license: r[7], w: r[8], h: r[9] }));
+    return (S.indexes[city.slug] = { meta: j, photos });
+  }
+  const fileUrl = (file, w) => `https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/${encodeURIComponent(file)}&width=${w}`;
+  const filePage = file => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}`;
+  function fromIndex(idx, lat, lon, radius) {
+    const w = Math.min(1600, Math.round(window.innerWidth * devicePixelRatio * 1.2));
+    const out = [];
+    for (const p of idx.photos) {
+      const d = distM(lat, lon, p.lat, p.lon); if (d > radius) continue;
+      out.push({ ...p, url: fileUrl(p.file, w), page: filePage(p.file), dist: d, bearing: bearing(lat, lon, p.lat, p.lon) });
+    }
+    out.sort((a, b) => b.year - a.year || a.dist - b.dist);
+    return out;
+  }
+
   // ---------- Load for a location ----------
   async function loadLocation(lat, lon, name) {
     S.lat = lat; S.lon = lon; S.idx = -1;
@@ -314,7 +360,12 @@
     $('spinner').classList.add('show'); $('empty').classList.remove('show');
     showNow();
     try {
-      const [photos, pname] = await Promise.all([fetchPhotos(lat, lon, S.radius), name ? Promise.resolve(name) : fetchPlaceName(lat, lon)]);
+      const city = cityFor(lat, lon);
+      const live = () => fetchPhotos(lat, lon, S.radius).then(p => { S.source = 'live Commons'; return p; });
+      const photosP = city ? loadIndex(city).then(idx => { S.source = `${city.name.split(',')[0]} index · ${idx.meta.built}`; return fromIndex(idx, lat, lon, S.radius); })
+                                            .catch(e => { console.warn('index unavailable, using live API', e); return live(); })
+                           : live();
+      const [photos, pname] = await Promise.all([photosP, name ? Promise.resolve(name) : fetchPlaceName(lat, lon)]);
       if (seq !== S.fetchSeq) return;
       S.placeName = pname || name || 'Unknown place';
       $('place').querySelector('.name').textContent = S.placeName;
@@ -331,10 +382,10 @@
   }
 
   function applyFilter() {
-    if (S.aim && S.heading != null) {
-      const cone = S.photos.filter(p => p.bearing == null || angDiff(p.bearing, S.heading) <= 45);
-      S.view = cone;
-    } else S.view = S.photos;
+    let v = S.photos;
+    if (S.vintage) { const cut = new Date().getFullYear() - 30; v = v.filter(p => p.year <= cut); }
+    if (S.aim && S.heading != null) v = v.filter(p => p.bearing == null || angDiff(p.bearing, S.heading) <= 45);
+    S.view = v;
     if (S.idx >= S.view.length) S.idx = S.view.length - 1;
     buildTimeline(); render();
     $('empty').classList.toggle('show', S.view.length === 0 && S.photos !== null && !$('spinner').classList.contains('show'));
@@ -358,10 +409,12 @@
   // ---------- Render ----------
   function showNow() {
     Object.values(layers).forEach(l => l.classList.remove('show'));
+    if (S.test?.nowUrl) { $('nowImg').src = S.test.nowUrl; $('nowImg').classList.add('show'); } else $('nowImg').classList.remove('show');
     $('vignette').classList.remove('show');
     yearEl.className = ''; yearEl.innerHTML = '';
-    caption.innerHTML = S.stream ? `<b>Now</b> · live camera${S.view.length ? ` · ${S.view.length} archived photos nearby` : ''}`
-      : `<b>Now</b> · no camera on this device${S.view.length ? ` · ${S.view.length} archived photos nearby` : ''}`;
+    const src = S.source ? ` · ${S.source}` : '';
+    const nowTxt = S.test ? `simulated view${S.test.nowLabel ? ' (' + S.test.nowLabel + ')' : ''}` : (S.stream ? 'live camera' : 'no camera on this device');
+    caption.innerHTML = `<b>Now</b> · ${nowTxt}${S.view.length ? ` · ${S.view.length} archived photos nearby` : ''}${src}`;
   }
   function render() {
     document.querySelectorAll('.tick').forEach(t => t.classList.toggle('cur', +t.dataset.i === S.idx));
@@ -466,14 +519,22 @@
     S.aim = !S.aim; $('aim').classList.toggle('on', S.aim); applyFilter();
     toast(S.aim ? 'Showing only what\'s in front of you' : 'Showing everything nearby');
   };
+  $('vintage').onclick = () => { S.vintage = !S.vintage; $('vintage').classList.toggle('on', S.vintage); S.idx = -1; applyFilter(); toast(S.vintage ? 'Only photos 30+ years old' : 'All years'); };
   $('relocate').onclick = async () => {
     try { toast('Locating…'); const c = await locate(); loadLocation(c.latitude, c.longitude, ''); }
     catch { toast('Location unavailable'); }
   };
 
   // ---------- Start sheet ----------
-  async function begin({ lat, lon, name } = {}) {
+  async function begin({ lat, lon, name, test } = {}) {
     $('sheet').classList.add('hide');
+    S.test = test || null;
+    if (S.test) {
+      if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; cam.srcObject = null; }
+      await loadLocation(lat, lon, name);
+      if (S.test.useNewest && S.photos.length) { const p = S.photos[0]; S.test.nowUrl = p.url; S.test.nowLabel = `${p.year} archive photo`; S.photos = S.photos.slice(1); applyFilter(); }
+      showNow(); toast(`Test mode · standing at ${name}`, 3000); return;
+    }
     startCamera().then(ok => { if (!ok) toast('No camera — showing archive only'); if (S.idx < 0) showNow(); });
     enableCompass();
     if (lat != null) return loadLocation(lat, lon, name);
@@ -488,9 +549,16 @@
     catch { toast('Search failed'); } finally { $('go').textContent = 'Go'; }
   };
   $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
-  document.querySelectorAll('.demos .pill').forEach(b => b.onclick = () => {
+  function bindDemos() { document.querySelectorAll('.demos .pill').forEach(b => b.onclick = () => {
     const [lat, lon, ...n] = b.dataset.ll.split(','); begin({ lat: +lat, lon: +lon, name: n.join(',') });
-  });
+  }); }
+  const testSpot = () => { const [lat, lon, ...n] = $('testSpot').value.split(','); return { lat: +lat, lon: +lon, name: n.join(',') }; };
+  $('testNewest').onclick = () => begin({ ...testSpot(), test: { useNewest: true } });
+  $('testFile').onchange = e => { const f = e.target.files[0]; if (!f) return; begin({ ...testSpot(), test: { nowUrl: URL.createObjectURL(f), nowLabel: 'your photo' } }); };
+  // Deep link: index.html#test opens straight into test mode at the first spot
+  if (location.hash === '#test') setTimeout(() => $('testbox').scrollIntoView(), 300);
+  loadCities();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // Keep video alive when returning to tab
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.stream) cam.play().catch(() => {}); });

@@ -4,7 +4,8 @@
 
 Rewind is a single-file web app. It uses your location (and compass, when available) to pull geo-tagged historical photos of the spot you're standing at from [Wikimedia Commons](https://commons.wikimedia.org), lays them over your live camera view, and lets you scrub backward in time with a swipe.
 
-> Status: working prototype. No build step, no backend, no API keys.
+> Status: field-testable prototype. No build step, no backend, no API keys. Installable as a PWA.
+> Live: https://sarkar-ai-taken.github.io/rewind/
 
 ## How it works
 
@@ -14,7 +15,36 @@ Rewind is a single-file web app. It uses your location (and compass, when availa
 4. **Timeline** — photos are sorted newest → oldest. Index `-1` is *now* (the live camera). Swipe left = older, swipe right = newer. Tap to peek at the live view underneath.
 5. **Aim** (optional) — with the compass on, each photo's bearing from you is computed and only photos within ±45° of where the phone is pointing are shown. Works well for landmarks, less so for street scenes (archive photos rarely record their facing direction).
 
-Everything lives in `index.html`: markup, styles, and ~300 lines of vanilla JS.
+Everything lives in `index.html`: markup, styles, and ~350 lines of vanilla JS. `sw.js` caches the shell and any city index for offline use.
+
+## City indexes (the ingestion pipeline)
+
+Live API calls are fine for a demo, but in the field they're slow, capped at 50 results, and flaky on bad signal. So cities get **pre-built indexes**: one JSON file per city with every geo-tagged, dated Commons photo inside the city's bounding box. The app loads the index for whichever city contains your GPS fix (one request, cached by the service worker) and filters by distance/bearing locally; anywhere un-indexed it falls back to the live API.
+
+```
+data/cities.json      registry: slug, name, bbox [S,W,N,E], demo spots, indexed: true/false
+data/<slug>.json      the index  { city, bbox, built, photos: [[title, year, circa, lat, lon, desc, artist, license, w, h], …] }
+scripts/harvest.mjs   Node harvester   → node scripts/harvest.mjs seattle
+scripts/harvest.html  browser harvester (same logic; for machines that can't run Node) → open it, pick a city, Download JSON
+```
+
+**Adding a city**
+
+1. Add an entry to `data/cities.json` with a bounding box (any size; big cities just take longer) and a few demo spots.
+2. Run the harvester: `node scripts/harvest.mjs <slug>` (2–10 min). It walks the bbox with adaptive tiles — any tile that hits Commons' 500-result cap is split in four — then fetches dates/descriptions in batches of 50.
+3. It writes `data/<slug>.json`. Flip `"indexed": true`, commit, push. Done — the app picks it up on next load.
+
+Indexes are rebuilt by re-running the harvester; `built` in the file records when. A GitHub Action could do this monthly for every indexed city (see roadmap).
+
+**How the index is compacted**
+- Photos with no parseable year or a non-image MIME are dropped.
+- Recent photos (last 15 years) are thinned to at most *N* per ~100 m cell (`--max-recent`, default 60) so a tourist hotspot's 3,000 phone shots don't drown the 1910s.
+- Image URLs aren't stored; the app builds them from the filename via `Special:Redirect/file/<name>?width=…`.
+
+| City | Status |
+|---|---|
+| Seattle | indexed |
+| Portland, San Francisco, New York, London, Paris, Delhi, Kolkata | registered, run the harvester |
 
 ## Running it
 
@@ -46,12 +76,13 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 | Tap a timeline dot | Jump to that photo |
 | `Home` | Back to *now* |
 | 150 m / 400 m / 1 km / 3 km | Search radius |
+| **Vintage** | Only photos 30+ years old |
 | **Aim** | Only photos in the direction you're facing |
 | ⟳ | Re-acquire GPS |
 
 ## Data & limits
 
-- **Source:** Wikimedia Commons geo-tagged files, max 50 per query. Coverage is deep for landmarks and thin for ordinary streets.
+- **Source:** Wikimedia Commons geo-tagged files. Indexed cities get everything in the bbox; live mode is capped at 50 per query. Coverage is deep for landmarks and thin for ordinary streets.
 - **Dates** are as good as the uploader's metadata. Expect some *circa*.
 - **No scene recognition yet.** The app knows *where you are* and *which way you face*, not *what's in frame*. See roadmap.
 - Commons API is called anonymously with CORS (`origin=*`); be a good citizen and don't hammer it.
@@ -62,8 +93,10 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 - [ ] **Image alignment** — register the old photo onto the live view (homography from feature matches) for a true in-place cross-fade.
 - [ ] **More sources** — Flickr (geo + date, needs key), city archives, Historypin, Library of Congress.
 - [ ] **Pinch-to-fade** between now and then.
-- [ ] **Cache** last results per location in IndexedDB for offline replays.
-- [ ] PWA manifest + add-to-home-screen.
+- [x] City indexes + ingestion pipeline (Seattle first).
+- [x] PWA manifest, service worker, add-to-home-screen.
+- [ ] GitHub Action that re-harvests every indexed city monthly.
+- [ ] Per-city extra sources: Seattle Municipal Archives / Flickr Commons, NYPL, SF Public Library, British Library.
 
 ## License
 

@@ -1,0 +1,25 @@
+{
+  "_doc": "City registry for Rewind. Each city has a bounding box [south, west, north, east] and an index file data/<slug>.json produced by scripts/harvest.html (browser) or scripts/harvest.mjs (Node). The app loads the first city whose bbox contains the user's fix; anywhere else it falls back to the live Commons API.",
+  "cities": [
+    { "slug": "seattle", "name": "Seattle, WA", "bbox": [47.49, -122.44, 47.735, -122.235], "center": [47.6062, -122.3321], "indexed": true,
+      "spots": [
+        ["Pike Place Market", 47.6097, -122.3422],
+        ["Space Needle", 47.6205, -122.3493],
+        ["Pioneer Square", 47.6015, -122.3343],
+        ["Smith Tower", 47.6019, -122.3319],
+        ["Kerry Park", 47.6295, -122.3599],
+        ["Gas Works Park", 47.6456, -122.3344],
+        ["Ballard Locks", 47.6655, -122.3972],
+        ["UW Quad", 47.6567, -122.3077],
+        ["Fremont Troll", 47.6510, -122.3473],
+        ["Seattle Center", 47.6218, -122.3522]
+      ] },
+    { "slug": "portland", "name": "Portland, OR", "bbox": [45.43, -122.84, 45.65, -122.47], "center": [45.5152, -122.6784], "indexed": false, "spots": [["Pioneer Courthouse Square", 45.5189, -122.6793]] },
+    { "slug": "san-francisco", "name": "San Francisco, CA", "bbox": [37.70, -122.52, 37.83, -122.35], "center": [37.7749, -122.4194], "indexed": false, "spots": [["Ferry Building", 37.7955, -122.3937]] },
+    { "slug": "new-york", "name": "New York, NY (Manhattan)", "bbox": [40.68, -74.03, 40.88, -73.90], "center": [40.7580, -73.9855], "indexed": false, "spots": [["Times Square", 40.7580, -73.9855]] },
+    { "slug": "london", "name": "London, UK (central)", "bbox": [51.46, -0.22, 51.56, 0.02], "center": [51.5074, -0.1278], "indexed": false, "spots": [["Westminster", 51.5007, -0.1246]] },
+    { "slug": "paris", "name": "Paris, FR", "bbox": [48.815, 2.22, 48.905, 2.47], "center": [48.8566, 2.3522], "indexed": false, "spots": [["Eiffel Tower", 48.8584, 2.2945]] },
+    { "slug": "delhi", "name": "Delhi, IN", "bbox": [28.50, 77.05, 28.75, 77.35], "center": [28.6139, 77.2090], "indexed": false, "spots": [["India Gate", 28.6129, 77.2295]] },
+    { "slug": "kolkata", "name": "Kolkata, IN", "bbox": [22.45, 88.28, 22.65, 88.45], "center": [22.5726, 88.3639], "indexed": false, "spots": [["Victoria Memorial", 22.5448, 88.3426]] }
+  ]
+}
