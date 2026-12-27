@@ -38,7 +38,7 @@ Indexes are rebuilt by re-running the harvester; `built` in the file records whe
 
 **How the index is compacted**
 - Photos with no parseable year or a non-image MIME are dropped.
-- Recent photos (last 15 years) are thinned to at most *N* per ~100 m cell (`--max-recent`, default 60) so a tourist hotspot's 3,000 phone shots don't drown the 1910s.
+- Recent photos (last 15 years) are thinned to at most *N* per ~100 m cell, spread evenly over the years (`--max-recent`, default 3), and Mapillary street-mapping frames are skipped, so a tourist hotspot's 3,000 phone shots don't drown the 1910s.
 - Image URLs aren't stored; the app builds them from the filename via `Special:Redirect/file/<name>?width=…`.
 
 | City | Status |

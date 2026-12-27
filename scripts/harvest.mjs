@@ -21,7 +21,7 @@ const args = process.argv.slice(2);
 const slug = args.find(a => !a.startsWith('--'));
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const MIN_YEAR = +opt('--min-year', 1800);
-const MAX_RECENT_PER_CELL = +opt('--max-recent', 60); // cap on photos from the last 15 years per ~100 m cell
+const MAX_RECENT_PER_CELL = +opt('--max-recent', 3); // cap on photos from the last 15 years per ~100 m cell
 const UA = 'Rewind/0.2 (https://github.com/sarkar-ai-taken/rewind)';
 
 if (!slug) { console.error('usage: node scripts/harvest.mjs <city-slug> [--min-year Y] [--max-recent N]'); process.exit(1); }
@@ -74,6 +74,7 @@ function parseYear(meta, ts) {
 }
 
 // ---- 1. tiles ----
+const SKIP = /^File:Mapillary/i; // street-mapping frames, mostly 360° — thousands per city, useless in the timeline
 const files = new Map(); let tiles = 0, splits = 0;
 async function tile(top, left, bottom, right, depth) {
   const j = await api({ action: 'query', list: 'geosearch', gsbbox: `${top}|${left}|${bottom}|${right}`, gslimit: 500, gsnamespace: 6, gsprop: 'type' });
@@ -83,7 +84,7 @@ async function tile(top, left, bottom, right, depth) {
     await tile(top, left, ml, mo, depth + 1); await tile(top, mo, ml, right, depth + 1);
     await tile(ml, left, bottom, mo, depth + 1); await tile(ml, mo, bottom, right, depth + 1); return;
   }
-  for (const r of rows) if (!files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
+  for (const r of rows) if (!SKIP.test(r.title) && !files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
   process.stdout.write(`\r tiles ${tiles} (splits ${splits}) files ${files.size}   `);
 }
 console.log(`Harvesting ${city.name} bbox S${S} W${W} N${N} E${E}`);
@@ -114,16 +115,20 @@ console.log(`\nwrote data/${slug}.json — ${stats.kept} photos (${stats.dropped
 export function compact(rows, { minYear, maxRecentPerCell, city }) {
   const now = new Date().getFullYear();
   const cell = new Map(); let dropped = 0;
-  const out = [];
+  const keep = [];
   for (const f of rows.sort((a, b) => (a.y || 9999) - (b.y || 9999))) {
     if (!f.y || f.y < minYear || !/^image\/(jpeg|png|webp|gif|tiff)/.test(f.mime || '')) { dropped++; continue; }
-    if (f.y >= now - 15) { // thin out the flood of recent phone photos
-      const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`; const n = (cell.get(k) || 0) + 1; cell.set(k, n);
-      if (n > maxRecentPerCell) { dropped++; continue; }
-    }
-    // [title-without-"File:", year, circa, lat, lon, description, artist, license, w, h]
-    out.push([f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
+    if (f.y < now - 15) { keep.push(f); continue; }
+    const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`;
+    if (cell.has(k)) cell.get(k).push(f); else cell.set(k, [f]);
   }
+  // Thin out the flood of recent phone photos: per cell, keep a few spread evenly from oldest to newest.
+  for (const c of cell.values()) {
+    const n = Math.min(c.length, maxRecentPerCell); dropped += c.length - n;
+    for (let i = 0; i < n; i++) keep.push(c[n === 1 ? c.length - 1 : Math.round(i * (c.length - 1) / (n - 1))]);
+  }
+  // [title-without-"File:", year, circa, lat, lon, description, artist, license, w, h]
+  const out = keep.sort((a, b) => a.y - b.y).map(f => [f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
   const ys = out.map(r => r[1]);
   return {
     index: { city: city.slug, name: city.name, bbox: city.bbox, built: new Date().toISOString().slice(0, 10), source: 'Wikimedia Commons', fields: ['title', 'year', 'circa', 'lat', 'lon', 'desc', 'artist', 'license', 'w', 'h'], photos: out },

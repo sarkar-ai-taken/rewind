@@ -26,7 +26,7 @@
 </div>
 <div class="row">
   <div><label>Min year</label><input id="minYear" type="number" value="1800" style="width:90px"></div>
-  <div><label>Max recent photos per ~100 m cell</label><input id="maxRecent" type="number" value="60" style="width:90px"></div>
+  <div><label>Max recent photos per ~100 m cell</label><input id="maxRecent" type="number" value="3" style="width:90px"></div>
   <div><label>&nbsp;</label><button id="run">Harvest</button></div>
   <div><label>&nbsp;</label><button id="dl" class="ghost" disabled>Download JSON</button></div>
 </div>
@@ -81,12 +81,15 @@ function parseYear(meta, ts) {
   if (m) return { y: +m[1], c: circa ? 1 : 0 }; if (ts) return { y: +ts.slice(0, 4), c: 1 }; return null;
 }
 function compact(rows, { minYear, maxRecentPerCell, city }) {
-  const now = new Date().getFullYear(); const cell = new Map(); let dropped = 0; const out = [];
+  const now = new Date().getFullYear(); const cell = new Map(); let dropped = 0; const keep = [];
   for (const f of rows.sort((a, b) => (a.y || 9999) - (b.y || 9999))) {
     if (!f.y || f.y < minYear || !/^image\/(jpeg|png|webp|gif|tiff)/.test(f.mime || '')) { dropped++; continue; }
-    if (f.y >= now - 15) { const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`; const n = (cell.get(k) || 0) + 1; cell.set(k, n); if (n > maxRecentPerCell) { dropped++; continue; } }
-    out.push([f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
+    if (f.y < now - 15) { keep.push(f); continue; }
+    const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`; if (cell.has(k)) cell.get(k).push(f); else cell.set(k, [f]);
   }
+  for (const c of cell.values()) { const n = Math.min(c.length, maxRecentPerCell); dropped += c.length - n;
+    for (let i = 0; i < n; i++) keep.push(c[n === 1 ? c.length - 1 : Math.round(i * (c.length - 1) / (n - 1))]); }
+  const out = keep.sort((a, b) => a.y - b.y).map(f => [f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
   const ys = out.map(r => r[1]);
   return { index: { city: city.slug, name: city.name, bbox: city.bbox, built: new Date().toISOString().slice(0, 10), source: 'Wikimedia Commons', fields: ['title', 'year', 'circa', 'lat', 'lon', 'desc', 'artist', 'license', 'w', 'h'], photos: out },
            stats: { kept: out.length, dropped, min: Math.min(...ys), max: Math.max(...ys) } };
@@ -106,7 +109,7 @@ $('run').onclick = async () => {
       const rows = j.query?.geosearch || []; tiles++;
       if (rows.length >= 500 && depth < 7) { splits++; const ml = (top + bottom) / 2, mo = (left + right) / 2;
         await tile(top, left, ml, mo, depth + 1); await tile(top, mo, ml, right, depth + 1); await tile(ml, left, bottom, mo, depth + 1); await tile(ml, mo, bottom, right, depth + 1); return; }
-      for (const r of rows) if (!files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
+      for (const r of rows) if (!/^File:Mapillary/i.test(r.title) && !files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
       log(`tiles ${tiles} (splits ${splits}) · files ${files.size}`, true);
     }
     for (let la = N; la > S; la -= 0.03) for (let lo = W; lo < E; lo += 0.04)
