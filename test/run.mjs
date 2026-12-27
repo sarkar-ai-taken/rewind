@@ -13,10 +13,13 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer(async (req, res) => {
-  let f = path.join(root, decodeURIComponent(req.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
-  try { const b = await readFile(f); res.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' }); res.end(b); }
+  try {
+    let f = path.resolve(root, '.' + decodeURIComponent(req.url.split('?')[0])); if (req.url.split('?')[0].endsWith('/')) f = path.join(f, 'index.html');
+    if (!f.startsWith(root + path.sep)) throw new Error('outside the project');
+    const b = await readFile(f); res.writeHead(200, { 'content-type': mime[path.extname(f)] || 'application/octet-stream' }); res.end(b); }
   catch { res.writeHead(404); res.end('nope'); }
-}).listen(0);
+}).listen(0, '127.0.0.1');
+await new Promise(r => server.once('listening', r));
 const port = server.address().port, base = `http://127.0.0.1:${port}/`;
 const placeholder = (label, fill) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="100%" height="100%" fill="${fill || `hsl(${(label.length * 37) % 360} 40% 35%)`}"/><text x="50%" y="50%" font-size="60" fill="#fff" text-anchor="middle" font-family="sans-serif">${label.replace(/[<&]/g, '')}</text></svg>`;
 
@@ -51,7 +54,7 @@ await paris.route(/commons\.wikimedia\.org\/w\/api/, r=>{
     title:'File:Paris '+i+'.jpg',coordinates:[{lat:48.86,lon:2.29}],
     imageinfo:[{mime:'image/jpeg',thumburl:'https://thumb.wikimedia.org/'+i+'.jpg',
       descriptionurl:'https://commons.wikimedia.org/wiki/File:Paris'+i,
-      extmetadata:{DateTimeOriginal:{value:String(y)},Artist:{value:'Paris archive'},LicenseShortName:{value:'CC BY 4.0'}}}]
+      extmetadata:{DateTimeOriginal:{value:String(y)},Artist:{value:'Paris archive<img src=x onerror="window.injected=1">'},LicenseShortName:{value:'CC BY 4.0'}}}]
   }));
   return r.fulfill({json:{query:{pages}}});
 });
@@ -62,6 +65,7 @@ check('live preview uses rounded location and distinct years',previewCoord==='48
   await paris.locator('.skyline').count()===3 && await paris.textContent('#coverYear')==='1900');
 check('live cover credits and reduced motion',await paris.textContent('#coverLicense')==='CC BY 4.0' &&
   await paris.textContent('#coverCredit')==='Paris archive ↗' && await paris.textContent('#coverToggle')==='Play timeline');
+check('markup in live metadata does not run',await paris.evaluate(()=>!window.injected));
 await welcome.clearPermissions();
 await paris.addInitScript(()=>{
   window.locationCalls=0;
@@ -83,6 +87,17 @@ for (const [where, latitude, longitude, want] of [['away from landmarks', 47.615
   const p = await c.newPage(); await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start');
   const got = await p.waitForFunction(() => { const t = document.querySelector('#place .name').textContent; return t !== 'Locating…' && t; }).then(h => h.jsonValue());
   check(`place name ${where}`, got === want, got); await c.close();
+}
+{ // A contributed city index must not be able to inject markup.
+  const c = await browser.newContext({ geolocation: { latitude: 47.6097, longitude: -122.3422 }, permissions: ['geolocation'], serviceWorkers: 'block' });
+  const bad = '<img src=x onerror="window.injected=1">';
+  await c.route(/wiki(pedia|media)\.org\//, r => r.fulfill({ contentType: 'image/svg+xml', body: placeholder('X') }));
+  await c.route(/\/data\/seattle\.json$/, r => r.fulfill({ json: { built: bad, photos: [[`${bad}.jpg`, `1950${bad}`, 0, 47.6097, -122.3422, bad, bad, bad, 800, 600]] } }));
+  const p = await c.newPage(); await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start');
+  await p.waitForSelector('.tick:not(.now)'); await p.keyboard.press('ArrowLeft');
+  await p.waitForFunction(() => document.querySelector('#year').textContent.includes('1950')); await p.waitForTimeout(300);
+  check('markup in a city index does not run', await p.evaluate(() => !window.injected && !document.querySelector('#year img, #caption img')));
+  await c.close();
 }
 await page.click('#start'); await page.waitForTimeout(1500);
 check('place is named after the landmark, not the nearest article', (await page.textContent('#place .name')) === 'Pike Place Market');
