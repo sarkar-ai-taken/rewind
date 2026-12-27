@@ -265,7 +265,7 @@
       </div>
     </div>
     <div id="timeline" role="slider" tabindex="0" aria-label="Photo timeline"></div>
-    <div id="hint">Swipe left for older photos · Flick to glide · Tap to stop or peek</div>
+    <div id="hint">Swipe left for older photos · Flick to glide · Tap to stop</div>
   </div>
 
   <div id="retake" hidden>
@@ -546,7 +546,7 @@
 
   // Add photos without moving the one on screen. False once the user has gone somewhere else.
   async function addPhotos(seq, extra) {
-    while (seq === S.fetchSeq && (frame || drag || wheelTimer || peek || R)) await pause(300);
+    while (seq === S.fetchSeq && (frame || drag || wheelTimer || R)) await pause(300);
     if (seq !== S.fetchSeq) return false;
     const seen = new Set([...S.photos, S.test?.nowPhoto].filter(Boolean).flatMap(p => [p.page, p.source ? '' : p.title]));
     extra = extra.filter(p => !seen.has(p.page) && (p.source || !seen.has(p.title)));
@@ -843,7 +843,7 @@
   }
 
 
-  let position = -1, frame = 0, drag = null, peek = 0, wheelTimer = 0;
+  let position = -1, frame = 0, drag = null, wheelTimer = 0;
   const wrapIndex = n => {
     const count = S.view.length + 1;
     return ((n + 1) % count + count) % count - 1;
@@ -916,7 +916,7 @@
       if (!p) return false;
       if (el.dataset.url !== p.url) {
         el.dataset.url = p.url;
-        el.onload = () => { if (!peek) blend(position); };
+        el.onload = () => blend(position);
         el.onerror = () => {
           navigator.serviceWorker?.controller?.postMessage({drop:p.url});
           if (S.view[S.idx] === p) toast(navigator.onLine ? 'Could not load this photo' : 'You’re offline and this photo isn’t saved on this phone',3000);
@@ -947,8 +947,8 @@
     blend(value);
   }
   function stop() {
-    cancelAnimationFrame(frame); clearTimeout(wheelTimer); clearTimeout(peek);
-    frame = wheelTimer = peek = 0; drag = null;
+    cancelAnimationFrame(frame); clearTimeout(wheelTimer);
+    frame = wheelTimer = 0; drag = null;
   }
   function render() { stop(); paint(S.idx,true); }
   function go(i) {
@@ -972,9 +972,8 @@
     e.target.closest('button,a,#top,#timeline,#controls,#retake,input,select');
   stage.addEventListener('pointerdown',e => {
     if (e.button!==0 || (e.isTrusted && !e.isPrimary) || blocked(e)) return;
-    const moving = !!(frame || wheelTimer || peek);
     stop(); blend(position);
-    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,start:position,moving,samples:[[e.timeStamp,e.clientX]]};
+    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,start:position,samples:[[e.timeStamp,e.clientX]]};
     if (e.isTrusted) stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove',e => {
@@ -990,10 +989,7 @@
     const d=drag, dx=d.x-e.clientX, dy=d.y-e.clientY;
     drag=null;
     if (e.type==='pointercancel' || Math.abs(dx)<28 || Math.abs(dx)<Math.abs(dy)*1.2) {
-      if (!d.moving && Math.hypot(dx,dy)<8 && S.idx>=0 && e.type==='pointerup') {
-        blend(-1); $('vignette').classList.remove('show');
-        peek=setTimeout(render,900);
-      } else glide(Math.round(position),150);
+      glide(Math.round(position),150);
       return;
     }
     if (!S.view.length) return go(0);

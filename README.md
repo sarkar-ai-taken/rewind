@@ -12,7 +12,7 @@ Rewind is a single-file web app. It uses your location (and compass, when availa
 1. **Locate** — `navigator.geolocation` gives lat/lon. (Or type a place name; it's geocoded via Wikipedia article coordinates.)
 2. **Fetch** — one call to the Commons API: `generator=geosearch` within a radius (150 m – 3 km) for files in namespace 6, with `imageinfo` + `extmetadata` so each photo comes back with a thumbnail URL and its *date taken*.
 3. **Date** — `DateTimeOriginal` is messy ("1912", "circa 1900", "2015-06-12 14:03:22"). A regex pulls the first plausible year; "circa"/"?" is flagged. Falls back to the upload date (also flagged *circa*).
-4. **Timeline** — photos are sorted newest → oldest. Index `-1` is *now* (the live camera). Swipe left = older, swipe right = newer. Tap to peek at the live view underneath.
+4. **Timeline** — photos are sorted newest → oldest. Index `-1` is *now* (the live camera). Swipe left = older, swipe right = newer.
 5. **Aim** (optional) — with the compass on, each photo's bearing from you is computed and only photos within ±45° of where the phone is pointing are shown. Works well for landmarks, less so for street scenes (archive photos rarely record their facing direction).
 
 6. **Retake** (optional) — the old photo is overlaid on the camera (slider = opacity) so you can shoot the same view. The comparison image is composed on the device, with the photo's credit and licence in the footer; nothing is uploaded.
@@ -78,7 +78,6 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 | Tap while moving | Stop at the nearest photo |
 | Tap the Rewind logo | Stop the camera and choose another place |
 | **Filters** | Show radius, Vintage, Aim and GPS controls |
-| Tap a stationary photo | Peek at the live camera for ~1 s |
 | Tap the timeline | Jump to the nearest dot. Each dot is a photo; thicker bunches mean more photos from those years |
 | **Retake this photo** | Line up the live view with the old photo, shoot, and save or share a then-and-now image |
 | `Home` | Back to *now* |
