@@ -173,7 +173,13 @@ check('peek restores the archive',await year()==='2024');
 
 // ---- test mode (not at the place; sample picture as the "now" view) ----
 await page.goto(base); await page.waitForSelector('#testSpot option', { state: 'attached' });
-await page.click('#testbox summary'); await page.selectOption('#testSpot', { index: 1 }); // Space Needle
+await page.click('#testbox summary');
+await page.fill('#testCity', 'agr'); check('city search lists Agra', (await page.$$eval('#cityList option', o => o.map(x => x.value))).some(v => v.startsWith('Agra,')));
+await page.fill('#testCity', 'vara'); check('city search puts the better-known city first', (await page.$eval('#cityList option', o => o.value)).startsWith('Varanasi'));
+await page.fill('#testCity', 'Agra'); await page.dispatchEvent('#testCity', 'change');
+check('picking a city lists its spots', (await page.textContent('#testSpot')).includes('Taj Mahal'));
+await page.fill('#testCity', 'seattle'); await page.dispatchEvent('#testCity', 'change');
+await page.selectOption('#testSpot', { index: 1 }); // Space Needle
 await page.click('#testNewest'); await page.waitForTimeout(1200);
 check('test mode: place is Space Needle', (await page.textContent('#place .name')) === 'Space Needle');
 check('test mode: simulated view shown', (await page.textContent('#caption')).includes('simulated view (1999 archive photo)'), await page.textContent('#caption'));

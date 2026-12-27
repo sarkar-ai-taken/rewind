@@ -46,7 +46,7 @@ Indexes are rebuilt by re-running the harvester; `built` in the file records whe
 | City | Status |
 |---|---|
 | Seattle | indexed |
-| Portland, San Francisco, New York, London, Paris, Delhi, Kolkata | registered, run the harvester |
+| About 5,200 others: Indian cities and towns, and tourist and historic cities worldwide | listed with spots, using live search; run the harvester to index one |
 
 ## Running it
 
@@ -108,7 +108,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 
 ## License
 
-MIT for the code. Photos remain under their individual Commons licenses — the caption links each one back to its source page.
+MIT for the code. City data: [GeoNames](https://www.geonames.org) (CC BY 4.0), Wikidata and Wikipedia; see [data/README.md](data/README.md). Photos remain under their individual Commons licenses — the caption links each one back to its source page.
 
 ## Welcome photographs
 
