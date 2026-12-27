@@ -137,6 +137,31 @@ for (const [where, latitude, longitude, want] of [['away from landmarks', 47.615
   check('turning the archives off removes their photos', await p.evaluate(() => localStorage.getItem('rewind.archives.v1')) === 'off' && !await p.isVisible('#askArchives'));
   await c.close();
 }
+{ // A slow photo: the previous one stays up until it arrives. A failed one must not keep it.
+  const c = await browser.newContext({ serviceWorkers: 'block' });
+  await c.route(/\/data\/seattle\.json$/, async r => r.fulfill({ contentType: 'application/json', body: await readFile(path.join(root, 'test/fixtures/seattle-sample.json')) }));
+  let release; const slow = new Promise(r => { release = r; });
+  await c.route(/wiki(pedia|media)\.org\//, async r => {
+    const u = decodeURIComponent(r.request().url());
+    if (!/Special:Redirect/.test(u)) return r.fulfill({ json: { query: { pages: {} } } });
+    if (/1919/.test(u)) await slow;
+    return /1912/.test(u) ? r.abort() : r.fulfill({ contentType: 'image/svg+xml', body: placeholder('P') });
+  });
+  const p = await c.newPage(); await p.goto(base); await p.click('#demos .pill'); await p.waitForFunction(() => document.querySelectorAll('.tick').length === 7);
+  const visible = () => p.$$eval('.layer.old.show', els => els.filter(e => e.naturalWidth && e.style.opacity === '1').map(e => decodeURIComponent(e.src).match(/(\d{4}) sample/)[1]).join());
+  for (let i = 0; i < 4; i++) { await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(250); }
+  const last = await visible();
+  await p.mouse.move(700, 200); await p.mouse.down(); await p.mouse.move(600, 200, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(500);
+  const waiting = [await p.textContent('#year'), await visible()];
+  check('the last photo stays up while the next one loads', last !== '' && waiting[0] === '1919' && waiting[1] === last, `${waiting.join(' shows ')}`);
+  release(); await p.waitForFunction(() => [...document.querySelectorAll('.layer.old.show')].some(e => /1919/.test(e.src)));
+  check('the next photo replaces it once loaded', await visible() === '1919', await visible());
+  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(400);
+  check('a photo that fails does not leave another in its place', /1912/.test(await p.textContent('#year')) && await visible() === '', await visible());
+  await p.keyboard.press('Home'); await p.waitForTimeout(100);
+  check('Now shows the camera, not a held photo', await p.locator('.layer.old.show').count() === 0);
+  await c.close();
+}
 { // A contributed city index must not be able to inject markup.
   const c = await browser.newContext({ geolocation: { latitude: 47.6097, longitude: -122.3422 }, permissions: ['geolocation'], serviceWorkers: 'block' });
   const bad = '<img src=x onerror="window.injected=1">';
