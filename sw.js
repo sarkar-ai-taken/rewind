@@ -1,12 +1,28 @@
 // Rewind service worker: cache the app shell and any city index that gets loaded,
 // so the app opens instantly in the field and the index survives flaky signal.
 // Photos you view are kept too (the most recent PHOTO_MAX), so revisiting a place works offline.
-const SHELL = 'rewind-shell-v2';
+const SHELL = 'rewind-shell-v6';
 const DATA = 'rewind-data-v1';
 const PHOTOS = 'rewind-photos-v1', PHOTO_MAX = 100;
-const shellFiles = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'data/cities.json'];
+const shellFiles = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'covers/1903.jpg', 'covers/1936.jpg', 'covers/1992.jpg', 'covers/2010.jpg', 'data/cities.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(shellFiles)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => ![SHELL, DATA, PHOTOS].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// Cache Storage is shared by all projects on the same GitHub Pages origin.
+// Match only our exact versioned families and preserve newer versions on rollback.
+function isOutdated(name) {
+  return [SHELL, DATA, PHOTOS].some(current => {
+    const prefix = current.slice(0, current.lastIndexOf('v') + 1);
+    const version = name.slice(prefix.length);
+    return name.startsWith(prefix) && /^\d+$/.test(version) &&
+      Number(version) < Number(current.slice(prefix.length));
+  });
+}
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(isOutdated).map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
 
 // Commons images come from two kinds of URL:
 //  - direct thumbnails (live mode): CORS-readable, so we can check the status before caching

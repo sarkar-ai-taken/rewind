@@ -38,21 +38,84 @@ const year = async () => (await page.textContent('#year')).replace(/\s+/g, '');
 
 // ---- normal mode (GPS spoofed by the browser) ----
 await page.goto(base); await page.waitForSelector('#demos .pill');
+// Welcome timeline uses the local index or the live archive, without camera access.
+await page.waitForFunction(() => document.querySelector('#coverPlace').textContent === 'Seattle, WA');
+check('nearby index selects 4 years without opening camera', await page.locator('.skyline').count()===4 &&
+  await page.$eval('#cam',el=>!el.srcObject));
+const welcome = await browser.newContext({geolocation:{latitude:48.8584,longitude:2.2945},permissions:['geolocation'],reducedMotion:'reduce'});
+const paris = await welcome.newPage();
+let previewCoord;
+await paris.route(/commons\.wikimedia\.org\/w\/api/, r=>{
+  previewCoord=new URL(r.request().url()).searchParams.get('ggscoord');
+  const pages=[1900,1900,1950,2020].map((y,i)=>({
+    title:'File:Paris '+i+'.jpg',coordinates:[{lat:48.86,lon:2.29}],
+    imageinfo:[{mime:'image/jpeg',thumburl:'https://thumb.wikimedia.org/'+i+'.jpg',
+      descriptionurl:'https://commons.wikimedia.org/wiki/File:Paris'+i,
+      extmetadata:{DateTimeOriginal:{value:String(y)},Artist:{value:'Paris archive'},LicenseShortName:{value:'CC BY 4.0'}}}]
+  }));
+  return r.fulfill({json:{query:{pages}}});
+});
+await paris.route(/thumb\.wikimedia\.org/, r=>r.fulfill({contentType:'image/svg+xml',body:placeholder('Paris')}));
+await paris.goto(base);
+await paris.waitForFunction(()=>document.querySelector('#coverPlace').textContent==='Paris, FR');
+check('live preview uses rounded location and distinct years',previewCoord==='48.86|2.29' &&
+  await paris.locator('.skyline').count()===3 && await paris.textContent('#coverYear')==='1900');
+check('live cover credits and reduced motion',await paris.textContent('#coverLicense')==='CC BY 4.0' &&
+  await paris.textContent('#coverCredit')==='Paris archive ↗' && await paris.textContent('#coverToggle')==='Play timeline');
+await welcome.clearPermissions();
+await paris.addInitScript(()=>{
+  window.locationCalls=0;
+  navigator.geolocation.getCurrentPosition=(_,reject)=>{ window.locationCalls++; reject({code:1}); };
+});
+await paris.reload();
+await paris.waitForSelector('#demos button');
+await paris.waitForTimeout(250);
+check('no permission prompt on first visit',await paris.evaluate(()=>window.locationCalls===0));
+await paris.click('#nearMe');
+check('denied location keeps bundled timeline',await paris.evaluate(()=>window.locationCalls===1) &&
+  (await paris.textContent('#coverPlace')).includes('QUEEN ANNE'));
+await welcome.close();
+
+await page.screenshot({path:path.join(root,'test/last-home.png')});
 await page.click('#start'); await page.waitForTimeout(1500);
 check('place resolved', (await page.textContent('#place .name')) === 'Pike Place Market');
 check('uses the Seattle index, not live API', (await page.textContent('#caption')).includes('Seattle index'), await page.textContent('#caption'));
 const ticks = await page.$$eval('.tick:not(.now)', t => t.length);
 check('6 photos within 400 m (Space Needle excluded)', ticks === 6, `got ${ticks}`);
+const flick = async () => {
+  await page.mouse.move(350, 300);
+  await page.mouse.down();
+  await page.mouse.move(40, 300, {steps: 4});
+  await page.mouse.up();
+};
+await flick();
+await page.waitForTimeout(600);
+check('flick travels beyond one photo', await page.locator('.tick.cur').evaluate(b=>+b.dataset.i>0));
+await page.touchscreen.tap(200,300);
+await page.waitForTimeout(240);
+const stopped = await year();
+await page.waitForTimeout(550);
+check('tap stops momentum', stopped === await year());
+await page.keyboard.press('Home');
+await page.mouse.move(180,300); await page.mouse.down(); await page.mouse.move(120,300); await page.mouse.up();
+await page.waitForTimeout(350);
+check('short fast drag only moves one frame', (await year())==='2024');
+await swipe(1); check('swipe right returns to Now',(await year())==='Now');
 await swipe(-1); check('swipe left → newest (2024)', (await year()) === '2024', await year());
 await swipe(-1); await swipe(-1); await swipe(-1); await swipe(-1); await swipe(-1);
 check('5 more swipes → oldest (circa 1912)', (await year()) === 'circa1912', await year());
-await swipe(-1); check('clamps at oldest', (await year()) === 'circa1912');
+await swipe(-1); check('loops back to Now', (await year()) === 'Now');
+await page.click('#filters');
 await page.click('#vintage'); await page.waitForTimeout(300);
 check('vintage filter → 4 photos (≤1996)', (await page.$$eval('.tick:not(.now)', t => t.length)) === 4);
 await page.click('#vintage');
-await page.click('.pill[data-r="3000"]'); await page.waitForTimeout(800);
+await page.click('.pill[data-r="3000"]'); await page.click('#filters'); await page.waitForTimeout(800);
 check('3 km radius → 8 photos (Space Needle included)', (await page.$$eval('.tick:not(.now)', t => t.length)) === 8);
 await swipe(-1); check('caption links to Commons', (await page.$('#caption a')) !== null);
+check('filmstrip is above the photo', await page.locator('.tick.cur').evaluate(el=>{
+  const r=el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(r.x+10,r.y+10));
+}));
 await page.screenshot({ path: path.join(root, 'test/last-normal.png') });
 
 // ---- retake (fake camera) ----
@@ -78,9 +141,39 @@ await page.click('#rtAgain'); check('retake: try again returns to aiming', await
 const before = await year(); await page.keyboard.press('ArrowLeft'); check('retake: arrow keys leave the timeline alone', (await year()) === before);
 await page.keyboard.press('Escape'); check('retake: Escape closes', !(await page.isVisible('#retake')));
 
+await page.click('#home');
+check('home releases the camera', await page.$eval('#cam', el=>!el.srcObject));
+await page.route(/en\.wikipedia\.org\/w\/api\.php/, r=>r.fulfill({json:{query:{pages:{
+  1:{title:'Pike Place Market',coordinates:[{lat:47.6097,lon:-122.3422}]}
+}}}}));
+// Simulate a user granting motion sensor access before dispatching a heading.
+await page.evaluate(()=>{
+  if (window.DeviceOrientationEvent) Object.defineProperty(DeviceOrientationEvent,'requestPermission',
+    {configurable:true,value:async ()=>'granted'});
+});
+await page.fill('#q','Pike Place Market');
+await page.press('#q','Enter');
+await page.waitForSelector('#sheet.hide', {state:'attached'});
+await page.waitForSelector('.tick:not(.now)');
+check('place search resolves the indexed archive', await page.textContent('#place .name')==='Pike Place Market');
+await page.evaluate(()=>window.dispatchEvent(Object.assign(new Event(
+  'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute':'deviceorientation'
+), {webkitCompassHeading:45-(screen.orientation?.angle ?? 0)})));
+await page.click('#filters');
+await page.click('#aim');
+const aimed = await page.locator('.tick:not(.now)').count();
+check('Aim filters the archive by compass heading',aimed>0 && aimed<8, JSON.stringify([aimed,await page.locator('#needle').getAttribute('style'),await page.locator('#toast').textContent()]));
+await page.click('#aim');
+await page.click('#filters');
+await page.locator('.tick:not(.now)').first().click();
+await page.touchscreen.tap(180,300);
+check('tap peeks at camera',await page.locator('.layer.old.show').count()===0);
+await page.waitForSelector('.layer.old.show');
+check('peek restores the archive',await year()==='2024');
+
 // ---- test mode (not at the place; sample picture as the "now" view) ----
 await page.goto(base); await page.waitForSelector('#testSpot option', { state: 'attached' });
-await page.selectOption('#testSpot', { index: 1 }); // Space Needle
+await page.click('#testbox summary'); await page.selectOption('#testSpot', { index: 1 }); // Space Needle
 await page.click('#testNewest'); await page.waitForTimeout(1200);
 check('test mode: place is Space Needle', (await page.textContent('#place .name')) === 'Space Needle');
 check('test mode: simulated view shown', (await page.textContent('#caption')).includes('simulated view (1999 archive photo)'), await page.textContent('#caption'));
@@ -104,7 +197,20 @@ await page.waitForSelector('#rtOut:not([hidden])'); check('test mode: retake wor
   const saved = () => p2.evaluate(async () => (await (await caches.open('rewind-photos-v1')).keys()).map(k => decodeURIComponent(k.url)));
   const open = async () => { await p2.reload(); await p2.click('#demos .pill'); await p2.waitForFunction(() => document.querySelectorAll('.tick').length === 7); };
   await p2.goto(base);
+  const obsolete = ['rewind-shell-v5', 'rewind-data-v0', 'rewind-photos-v0'];
+  const keep = ['other-app-v1', 'rewind-custom-v1', 'rewind-shell-v5-beta',
+    'rewind-shell-v999', 'rewind-data-v1', 'rewind-photos-v1'];
+  await p2.evaluate(names => Promise.all(names.map(async name => {
+    const cache = await caches.open(name);
+    await cache.put('/sentinel', new Response('preserved'));
+  })), [...obsolete, ...keep]);
   await p2.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.oncontrollerchange = r; }); });
+  const remaining = await p2.evaluate(() => caches.keys());
+  check('cache: obsolete Rewind versions removed', obsolete.every(k => !remaining.includes(k)));
+  check('cache: unrelated, current and future caches retain their contents',
+    await p2.evaluate(async names => (await Promise.all(names.map(async name =>
+      (await caches.match('/sentinel', {cacheName:name}))?.text()))).every(v => v === 'preserved'), keep));
+  await p2.evaluate(async () => (await caches.open('rewind-photos-v1')).delete('/sentinel'));
   await open(); await p2.keyboard.press('ArrowLeft'); await p2.waitForSelector('.layer.old.show'); await p2.waitForTimeout(500);
   const n = (await saved()).length; check('cache: viewed photos are saved', n > 0 && hits > 0, `${n} saved`);
   const h = hits; await p2.setViewportSize({ width: 844, height: 390 }); await c2.setOffline(true); broken = true;
@@ -119,6 +225,45 @@ await page.waitForSelector('#rtOut:not([hidden])'); check('test mode: retake wor
   const left = await saved(); check('cache: capped at 100, newest kept', left.length === 100 && left.some(u => u.includes('2024')), `${left.length}`);
   await c2.close();
 }
+
+// Exercise the local relay UI against mock endpoints. No live GitHub writes.
+const contactPage=await ctx.newPage();
+const submitted=[];
+let saveOK=false;
+await contactPage.route(base,async r=>{
+  const html=await readFile(path.join(root,'index.html'),'utf8');
+  await r.fulfill({contentType:'text/html',body:html.replace("location.origin === 'http://127.0.0.1:8790'","true")});
+});
+await contactPage.route(base+'search',r=>{ submitted.push(r.request().postDataJSON());return r.fulfill({status:204}) });
+await contactPage.route(base+'email',r=>{ submitted.push(r.request().postDataJSON());return r.fulfill({status:saveOK?204:503}) });
+await contactPage.route(/en\.wikipedia\.org\/w\/api/,r=>r.fulfill({json:{query:{pages:{
+  1:{title:'Pike Place Market',coordinates:[{lat:47.6097,lon:-122.3422}]}
+}}}}));
+async function typedSearch() {
+  await contactPage.goto(base);
+  await contactPage.waitForSelector('#demos button');
+  await contactPage.fill('#q','Pike Place');
+  await contactPage.press('#q','Enter');
+  await contactPage.waitForSelector('.tick:not(.now)');
+}
+await typedSearch();
+await contactPage.click('#skipContact');
+await typedSearch();
+check('Skip suppresses future prompts',!await contactPage.isVisible('#contact'));
+check('typed search records only query, outcome and count',JSON.stringify(submitted[0])===JSON.stringify({query:'Pike Place',outcome:'found',photoCount:6}));
+await contactPage.evaluate(()=>localStorage.removeItem('rewind.contact.v1'));
+await typedSearch();
+await contactPage.fill('#address','test@example.org');
+await contactPage.click('#saveContact');
+await contactPage.waitForSelector('#contactStatus:not(:empty)');
+check('failed contact save remains retryable',await contactPage.isVisible('#contact') && !await contactPage.evaluate(()=>localStorage.getItem('rewind.contact.v1')));
+saveOK=true;
+await contactPage.click('#saveContact');
+await contactPage.waitForSelector('#contact',{state:'hidden'});
+check('contact payload excludes search',JSON.stringify(submitted.at(-1))===JSON.stringify({email:'test@example.org'}));
+await typedSearch();
+check('Save remembers only the decision',!await contactPage.isVisible('#contact') && await contactPage.evaluate(()=>localStorage.getItem('rewind.contact.v1')==='saved'));
+await contactPage.close();
 
 check('no console errors', errors.length === 0, errors.join(' | '));
 await browser.close(); server.close();
