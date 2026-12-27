@@ -31,14 +31,14 @@ scripts/harvest.html  browser harvester (same logic; for machines that can't run
 **Adding a city**
 
 1. Add an entry to `data/cities.json` with a bounding box (any size; big cities just take longer) and a few demo spots.
-2. Run the harvester: `node scripts/harvest.mjs <slug>` (2–10 min). It walks the bbox with adaptive tiles — any tile that hits Commons' 500-result cap is split in four — then fetches dates/descriptions in batches of 50.
+2. Run the harvester: `node scripts/harvest.mjs <slug>` (can take a while for a big city: requests are spaced 1.5 s apart, and it backs off when Commons rate-limits). It walks the bbox with adaptive tiles — any tile that hits Commons' 500-result cap is split in four — then fetches dates/descriptions in batches of 50.
 3. It writes `data/<slug>.json`. Flip `"indexed": true`, commit, push. Done — the app picks it up on next load.
 
 Indexes are rebuilt by re-running the harvester; `built` in the file records when. A GitHub Action could do this monthly for every indexed city (see roadmap).
 
 **How the index is compacted**
 - Photos with no parseable year or a non-image MIME are dropped.
-- Recent photos (last 15 years) are thinned to at most *N* per ~100 m cell (`--max-recent`, default 60) so a tourist hotspot's 3,000 phone shots don't drown the 1910s.
+- Recent photos (last 15 years) are thinned to at most *N* per ~100 m cell, spread evenly over the years (`--max-recent`, default 3), and Mapillary street-mapping frames are skipped, so a tourist hotspot's 3,000 phone shots don't drown the 1910s.
 - Image URLs aren't stored; the app builds them from the filename via `Special:Redirect/file/<name>?width=…`.
 
 | City | Status |
@@ -85,6 +85,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 - **Source:** Wikimedia Commons geo-tagged files. Indexed cities get everything in the bbox; live mode is capped at 50 per query. Coverage is deep for landmarks and thin for ordinary streets.
 - **Dates** are as good as the uploader's metadata. Expect some *circa*.
 - **No scene recognition yet.** The app knows *where you are* and *which way you face*, not *what's in frame*. See roadmap.
+- **Offline:** the last 100 photos loaded are kept on the phone by `sw.js`, along with the city index, so an indexed place you've already browsed works without signal. Un-indexed places still need a connection for the search.
 - Commons API is called anonymously with CORS (`origin=*`); be a good citizen and don't hammer it.
 
 ## Roadmap

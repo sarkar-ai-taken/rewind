@@ -19,14 +19,14 @@
 </head>
 <body>
 <h1>Build a city index</h1>
-<p>Pulls every geo-tagged, dated photo inside a city's bounding box from Wikimedia Commons and writes <code>data/&lt;city&gt;.json</code>. Runs entirely in your browser; takes 2–10 minutes per city. Then commit the file and the app will use it.</p>
+<p>Pulls every geo-tagged, dated photo inside a city's bounding box from Wikimedia Commons and writes <code>data/&lt;city&gt;.json</code>. Runs entirely in your browser; a big city can take a while, since requests are paced to respect Commons rate limits. Then commit the file and the app will use it.</p>
 <div class="row">
   <div><label>City (from data/cities.json)</label><select id="city"></select></div>
   <div><label>or custom bbox: south,west,north,east</label><input id="bbox" placeholder="47.49,-122.44,47.735,-122.235" size="34"></div>
 </div>
 <div class="row">
   <div><label>Min year</label><input id="minYear" type="number" value="1800" style="width:90px"></div>
-  <div><label>Max recent photos per ~100 m cell</label><input id="maxRecent" type="number" value="60" style="width:90px"></div>
+  <div><label>Max recent photos per ~100 m cell</label><input id="maxRecent" type="number" value="3" style="width:90px"></div>
   <div><label>&nbsp;</label><button id="run">Harvest</button></div>
   <div><label>&nbsp;</label><button id="dl" class="ghost" disabled>Download JSON</button></div>
 </div>
@@ -41,13 +41,37 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let cities = [];
 fetch('../data/cities.json').then(r => r.json()).then(j => { cities = j.cities; $('city').innerHTML = cities.map(c => `<option value="${c.slug}">${c.name}${c.indexed ? ' (indexed)' : ''}</option>`).join(''); }).catch(() => { log('Could not load ../data/cities.json — serve this folder over http (e.g. npx serve .) or enter a bbox.'); });
 
-async function api(params, tries = 4) {
+// Commons rate-limits bursts: space requests out, and on 429 / 5xx / network errors
+// wait for Retry-After or a growing delay (30 s, 60 s, …), whichever is longer.
+const GAP_MS = 1500; let lastReq = 0;
+async function request(params, tries = 8) {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
   for (const [k, v] of Object.entries({ format: 'json', origin: '*', ...params })) u.searchParams.set(k, v);
+  let why = '', retryAfter = 0;
   for (let i = 0; i < tries; i++) {
-    try { const r = await fetch(u.toString()); if (r.status === 429) { await sleep(4000 * (i + 1)); continue; } if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-    catch (e) { if (i === tries - 1) throw e; await sleep(1500); }
+    if (i) await sleep(1000 * Math.max(retryAfter, 30 * i));
+    await sleep(Math.max(0, lastReq + GAP_MS - Date.now())); lastReq = Date.now();
+    retryAfter = 0; let r, j;
+    try { r = await fetch(u.toString()); if (r.ok) j = await r.json(); } catch (e) { why = String(e); continue; }
+    if (!r.ok) {
+      why = `HTTP ${r.status}`; if (r.status !== 429 && r.status < 500) throw new Error(why);
+      retryAfter = +r.headers.get('retry-after') || 0; continue;
+    }
+    if (!j.error) return j;
+    why = `API error ${j.error.code}: ${j.error.info}`;
+    if (!/^(ratelimited|maxlag|readonly|internal_api_error)/.test(j.error.code)) throw new Error(why);
   }
+  throw new Error(`Commons kept refusing after ${tries} tries (${why})`);
+}
+// Big imageinfo responses are truncated with a `continue` token — follow it and merge.
+async function api(params) {
+  const j = await request(params);
+  for (let c = j.continue; c && params.prop;) {
+    const more = await request({ ...params, ...c });
+    for (const [id, p] of Object.entries(more.query?.pages || {})) j.query.pages[id] = { ...j.query.pages[id], ...p };
+    c = more.continue;
+  }
+  return j;
 }
 const stripHtml = s => { const d = document.createElement('div'); d.innerHTML = s || ''; return (d.textContent || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim(); };
 function parseYear(meta, ts) {
@@ -57,12 +81,15 @@ function parseYear(meta, ts) {
   if (m) return { y: +m[1], c: circa ? 1 : 0 }; if (ts) return { y: +ts.slice(0, 4), c: 1 }; return null;
 }
 function compact(rows, { minYear, maxRecentPerCell, city }) {
-  const now = new Date().getFullYear(); const cell = new Map(); let dropped = 0; const out = [];
+  const now = new Date().getFullYear(); const cell = new Map(); let dropped = 0; const keep = [];
   for (const f of rows.sort((a, b) => (a.y || 9999) - (b.y || 9999))) {
     if (!f.y || f.y < minYear || !/^image\/(jpeg|png|webp|gif|tiff)/.test(f.mime || '')) { dropped++; continue; }
-    if (f.y >= now - 15) { const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`; const n = (cell.get(k) || 0) + 1; cell.set(k, n); if (n > maxRecentPerCell) { dropped++; continue; } }
-    out.push([f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
+    if (f.y < now - 15) { keep.push(f); continue; }
+    const k = `${Math.round(f.lat * 1000)},${Math.round(f.lon * 1000)}`; if (cell.has(k)) cell.get(k).push(f); else cell.set(k, [f]);
   }
+  for (const c of cell.values()) { const n = Math.min(c.length, maxRecentPerCell); dropped += c.length - n;
+    for (let i = 0; i < n; i++) keep.push(c[n === 1 ? c.length - 1 : Math.round(i * (c.length - 1) / (n - 1))]); }
+  const out = keep.sort((a, b) => a.y - b.y).map(f => [f.t.replace(/^File:/, ''), f.y, f.c || 0, +f.lat.toFixed(5), +f.lon.toFixed(5), f.d || '', f.a || '', f.l || '', f.w || 0, f.h || 0]);
   const ys = out.map(r => r[1]);
   return { index: { city: city.slug, name: city.name, bbox: city.bbox, built: new Date().toISOString().slice(0, 10), source: 'Wikimedia Commons', fields: ['title', 'year', 'circa', 'lat', 'lon', 'desc', 'artist', 'license', 'w', 'h'], photos: out },
            stats: { kept: out.length, dropped, min: Math.min(...ys), max: Math.max(...ys) } };
@@ -82,8 +109,8 @@ $('run').onclick = async () => {
       const rows = j.query?.geosearch || []; tiles++;
       if (rows.length >= 500 && depth < 7) { splits++; const ml = (top + bottom) / 2, mo = (left + right) / 2;
         await tile(top, left, ml, mo, depth + 1); await tile(top, mo, ml, right, depth + 1); await tile(ml, left, bottom, mo, depth + 1); await tile(ml, mo, bottom, right, depth + 1); return; }
-      for (const r of rows) if (!files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
-      log(`tiles ${tiles} (splits ${splits}) · files ${files.size}`, true); await sleep(120);
+      for (const r of rows) if (!/^File:Mapillary/i.test(r.title) && !files.has(r.pageid)) files.set(r.pageid, { id: r.pageid, t: r.title, lat: r.lat, lon: r.lon });
+      log(`tiles ${tiles} (splits ${splits}) · files ${files.size}`, true);
     }
     for (let la = N; la > S; la -= 0.03) for (let lo = W; lo < E; lo += 0.04)
       await tile(+la.toFixed(4), +lo.toFixed(4), +Math.max(S, la - 0.03).toFixed(4), +Math.min(E, lo + 0.04).toFixed(4), 0);
@@ -94,7 +121,7 @@ $('run').onclick = async () => {
       for (const p of Object.values(j.query?.pages || {})) { const f = files.get(p.pageid), ii = p.imageinfo?.[0]; if (!f || !ii) continue;
         f.mime = ii.mime; f.w = ii.width; f.h = ii.height; const m = ii.extmetadata || {}; const y = parseYear(m, ii.timestamp); if (y) { f.y = y.y; f.c = y.c; }
         f.d = stripHtml(m.ImageDescription?.value).slice(0, 120); f.a = stripHtml(m.Artist?.value).slice(0, 40); f.l = stripHtml(m.LicenseShortName?.value).slice(0, 20); }
-      $('bar').style.width = (100 * (i + 50) / ids.length) + '%'; log(`imageinfo ${Math.min(i + 50, ids.length)}/${ids.length}`, true); await sleep(150);
+      $('bar').style.width = (100 * (i + 50) / ids.length) + '%'; log(`imageinfo ${Math.min(i + 50, ids.length)}/${ids.length}`, true);
     }
     const { index, stats } = compact([...files.values()], { minYear: +$('minYear').value, maxRecentPerCell: +$('maxRecent').value, city });
     result = { slug: city.slug, json: JSON.stringify(index) };

@@ -425,6 +425,10 @@
     el.onload = () => {
       layers[S.activeLayer].classList.remove('show'); el.classList.add('show'); S.activeLayer = next;
     };
+    el.onerror = () => {
+      navigator.serviceWorker?.controller?.postMessage({ drop: p.url }); el.removeAttribute('src'); // don't keep a broken copy
+      if (S.view[S.idx] === p) toast(navigator.onLine ? 'Could not load this photo' : 'You’re offline and this photo isn’t saved on this phone', 3000);
+    };
     if (el.src !== p.url) el.src = p.url; else el.onload();
     $('vignette').classList.add('show');
     yearEl.innerHTML = `${p.circa ? '<span class="ca">circa</span>' : ''}${p.year}`;
