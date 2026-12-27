@@ -31,7 +31,7 @@ scripts/harvest.html  browser harvester (same logic; for machines that can't run
 **Adding a city**
 
 1. Add an entry to `data/cities.json` with a bounding box (any size; big cities just take longer) and a few demo spots.
-2. Run the harvester: `node scripts/harvest.mjs <slug>` (2–10 min). It walks the bbox with adaptive tiles — any tile that hits Commons' 500-result cap is split in four — then fetches dates/descriptions in batches of 50.
+2. Run the harvester: `node scripts/harvest.mjs <slug>` (can take a while for a big city: requests are spaced 1.5 s apart, and it backs off when Commons rate-limits). It walks the bbox with adaptive tiles — any tile that hits Commons' 500-result cap is split in four — then fetches dates/descriptions in batches of 50.
 3. It writes `data/<slug>.json`. Flip `"indexed": true`, commit, push. Done — the app picks it up on next load.
 
 Indexes are rebuilt by re-running the harvester; `built` in the file records when. A GitHub Action could do this monthly for every indexed city (see roadmap).
