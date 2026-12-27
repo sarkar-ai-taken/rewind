@@ -19,7 +19,7 @@ npm i --no-save playwright && npx playwright install chromium
 node test/run.mjs
 ```
 
-Please run this before opening a pull request, and add a check for new behaviour. If you changed the camera, sharing or offline code, say which phone and browser you tried.
+Please run this before opening a pull request, and add a check for new behaviour. The same tests run on every pull request and must pass before it can be merged. If you changed the camera, sharing or offline code, say which phone and browser you tried.
 
 ## Add or index a city
 
@@ -28,6 +28,10 @@ Please run this before opening a pull request, and add a check for new behaviour
 3. Commit `data/<slug>.json` and `data/cities.json` together.
 
 The harvester waits between requests because Wikimedia Commons is a shared, free service. Please don't shorten the delays or run several copies at once. If you run it from a fork, put your own project's address in the `UA` line of `scripts/harvest.mjs`.
+
+## Security problems
+
+Please report these privately; see [SECURITY.md](SECURITY.md).
 
 ## Ground rules
 
