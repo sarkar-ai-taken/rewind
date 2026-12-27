@@ -15,6 +15,8 @@ Rewind is a single-file web app. It uses your location (and compass, when availa
 4. **Timeline** — photos are sorted newest → oldest. Index `-1` is *now* (the live camera). Swipe left = older, swipe right = newer. Tap to peek at the live view underneath.
 5. **Aim** (optional) — with the compass on, each photo's bearing from you is computed and only photos within ±45° of where the phone is pointing are shown. Works well for landmarks, less so for street scenes (archive photos rarely record their facing direction).
 
+6. **Retake** (optional) — the old photo is overlaid on the camera (slider = opacity) so you can shoot the same view. The comparison image is composed on the device, with the photo's credit and licence in the footer; nothing is uploaded.
+
 Everything lives in `index.html`: markup, styles, and ~350 lines of vanilla JS. `sw.js` caches the shell and any city index for offline use.
 
 ## City indexes (the ingestion pipeline)
@@ -74,6 +76,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 | Swipe right / `→` | One photo forward (back to *now*) |
 | Tap photo | Peek at the live camera for ~1 s |
 | Tap a timeline dot | Jump to that photo |
+| **Retake this photo** | Line up the live view with the old photo, shoot, and save or share a then-and-now image |
 | `Home` | Back to *now* |
 | 150 m / 400 m / 1 km / 3 km | Search radius |
 | **Vintage** | Only photos 30+ years old |
