@@ -243,10 +243,9 @@ check('Aim filters the archive by compass heading',aimed>0 && aimed<8, JSON.stri
 await page.click('#aim');
 await page.click('#filters');
 await page.locator('.tick:not(.now)').first().click();
-await page.touchscreen.tap(180,300);
-check('tap peeks at camera',await page.locator('.layer.old.show').count()===0);
 await page.waitForSelector('.layer.old.show');
-check('peek restores the archive',await year()==='2024');
+await page.touchscreen.tap(180,300);
+check('a tap leaves the photo in place',await page.locator('.layer.old.show').count()>0 && await year()==='2024');
 
 // ---- test mode (not at the place; sample picture as the "now" view) ----
 await page.goto(base); await page.waitForSelector('#testSpot option', { state: 'attached' });
