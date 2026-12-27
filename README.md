@@ -17,7 +17,7 @@ Rewind is a single-file web app. It uses your location (and compass, when availa
 
 6. **Retake** (optional) — the old photo is overlaid on the camera (slider = opacity) so you can shoot the same view. The comparison image is composed on the device, with the photo's credit and licence in the footer; nothing is uploaded.
 
-Everything lives in `index.html`: markup, styles, and ~350 lines of vanilla JS. `sw.js` caches the shell and any city index for offline use.
+The viewer uses vanilla JavaScript, CSS and HTML in `index.html`. The welcome screen previews two to four distinct years within 3 km. It checks for an existing location grant before using GPS automatically. **Near me** requests location without opening the camera. Preview queries round coordinates to two decimal places before contacting Wikimedia. Returning home previews the last explored area when possible. The four bundled Queen Anne views remain available when no local sequence loads. It pauses for reduced motion and when hidden. `sw.js` caches the shell and any city index for offline use.
 
 ## City indexes (the ingestion pipeline)
 
@@ -46,7 +46,7 @@ Indexes are rebuilt by re-running the harvester; `built` in the file records whe
 | City | Status |
 |---|---|
 | Seattle | indexed |
-| Portland, San Francisco, New York, London, Paris, Delhi, Kolkata | registered, run the harvester |
+| About 5,200 others: Indian cities and towns, and tourist and historic cities worldwide | listed with spots, using live search; run the harvester to index one |
 
 ## Running it
 
@@ -74,8 +74,12 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 |---|---|
 | Swipe left / `←` | One photo back in time |
 | Swipe right / `→` | One photo forward (back to *now*) |
-| Tap photo | Peek at the live camera for ~1 s |
-| Tap a timeline dot | Jump to that photo |
+| Flick left or right | Coast through photos, gradually slowing down. The timeline loops through Now. |
+| Tap while moving | Stop at the nearest photo |
+| Tap the Rewind logo | Stop the camera and choose another place |
+| **Filters** | Show radius, Vintage, Aim and GPS controls |
+| Tap a stationary photo | Peek at the live camera for ~1 s |
+| Tap a filmstrip thumbnail | Jump to that photo |
 | **Retake this photo** | Line up the live view with the old photo, shoot, and save or share a then-and-now image |
 | `Home` | Back to *now* |
 | 150 m / 400 m / 1 km / 3 km | Search radius |
@@ -104,4 +108,21 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 
 ## License
 
-MIT for the code. Photos remain under their individual Commons licenses — the caption links each one back to its source page.
+MIT for the code. City data: [GeoNames](https://www.geonames.org) (CC BY 4.0), Wikidata and Wikipedia; see [data/README.md](data/README.md). Photos remain under their individual Commons licenses — the caption links each one back to its source page.
+
+## Welcome photographs
+
+Resized and cropped from Wikimedia Commons under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). These are different vantage points on Queen Anne hill.
+
+- [View from Queen Anne, 1903 (4069120002).gif](https://commons.wikimedia.org/wiki/File:View%20from%20Queen%20Anne%2C%201903%20%284069120002%29.gif) — Seattle Municipal Archives
+- [Seattle from Kerry Viewpoint, 1936 (54397583188).jpg](https://commons.wikimedia.org/wiki/File:Seattle%20from%20Kerry%20Viewpoint%2C%201936%20%2854397583188%29.jpg) — Seattle Municipal Archives
+- [Seattle skyline and Mount Rainier from Kerry Park, 1992 (51719842636).jpg](https://commons.wikimedia.org/wiki/File:Seattle%20skyline%20and%20Mount%20Rainier%20from%20Kerry%20Park%2C%201992%20%2851719842636%29.jpg) — Seattle Municipal Archives
+- [Seattle from Kerry Park (1).jpg](https://commons.wikimedia.org/wiki/File:Seattle%20from%20Kerry%20Park%20%281%29.jpg) — Bala
+
+## Private search logs and optional contacts
+
+The GitHub Pages site does not collect search logs or email addresses. For a local session, start `node worker/local.mjs` with an authenticated GitHub CLI, then open http://127.0.0.1:8790. This loopback-only mode writes real private issues. Other local servers do not collect data.
+
+In local relay mode, each typed place submission records its query (which can itself contain personal information), server UTC time, outcome and unfiltered photo count when available. Automatic GPS, camera, demo and filter actions do not submit logs. Delivery is best effort. After a successful place lookup and archive response, the optional contact form remembers only saved/skipped in localStorage. The email goes into a separate issue. GitHub timestamps and the repository's access and notification settings still apply. Restrict membership, review retention and delete unneeded issues. There is no mailing service.
+
+Run `node worker/test.mjs` for local record validation and `node test/run.mjs` for the browser suite with Playwright installed.

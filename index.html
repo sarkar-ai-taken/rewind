@@ -51,33 +51,6 @@
   #compass small { position: absolute; bottom: 4px; font-size: 9px; color: var(--dim); }
   #compass.off #needle { background: rgba(255,255,255,.3); }
 
-  /* Year badge */
-  #year { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    font-size: clamp(64px, 18vw, 120px); font-weight: 800; letter-spacing: -.04em; line-height: 1;
-    color: #fff; text-shadow: 0 2px 30px rgba(0,0,0,.6); opacity: 0; pointer-events: none;
-    transition: opacity .25s, transform .25s; }
-  #year.pop { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  #year.fade { opacity: .18; transform: translate(-50%, -62%) scale(.72); }
-  #year .ca { font-size: .28em; font-weight: 500; color: var(--accent); display: block; text-align: center; letter-spacing: 0; }
-
-  /* Bottom */
-  #bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 14px calc(var(--sab) + 14px);
-    background: linear-gradient(transparent, rgba(0,0,0,.75)); }
-  #caption { font-size: 13px; color: var(--dim); min-height: 36px; max-height: 54px; overflow: hidden;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; margin-bottom: 10px; }
-  #caption b { color: #fff; font-weight: 600; }
-  #caption a { color: var(--accent); text-decoration: none; }
-
-  /* Timeline */
-  #timeline { position: relative; height: 44px; margin: 0 2px 8px; }
-  #track { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: rgba(255,255,255,.25); }
-  .tick { position: absolute; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.55);
-    transform: translate(-50%, -50%); transition: transform .2s, background .2s; }
-  .tick.cur { background: var(--accent); transform: translate(-50%, -50%) scale(1.9); box-shadow: 0 0 0 4px rgba(255,207,92,.25); }
-  .tick.now { background: #fff; border-radius: 2px; width: 3px; height: 14px; }
-  .tlabel { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; color: var(--dim); }
-  .tlabel.r { transform: translateX(-100%); }
-
   #controls { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
   .pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .pill { background: var(--pill); border: 1px solid var(--stroke); color: #fff; border-radius: 999px;
@@ -86,13 +59,6 @@
   .pill:disabled { opacity: .4; }
   #hint { text-align: center; color: var(--dim); font-size: 12px; margin-top: 8px; }
   #hint b { color: #fff; }
-
-  /* Nav arrows for desktop */
-  .arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px;
-    display: grid; place-items: center; color: #fff; opacity: .5; cursor: pointer; font-size: 28px; }
-  .arrow:hover { opacity: 1; }
-  #prev { left: 2px; } #next { right: 2px; }
-  @media (pointer: coarse) { .arrow { display: none; } }
 
   /* Toast / status */
   #toast { position: absolute; left: 50%; bottom: calc(var(--sab) + 190px); transform: translateX(-50%);
@@ -152,6 +118,100 @@
     #rtOut { max-width: calc(100vw - 240px); max-height: calc(100vh - 24px); }
     .rtPanel { width: 200px; }
   }
+  /* Archive viewer */
+  :root { --accent:#ffb65e; --fg:#fffaf0; --gutter:clamp(18px,5vw,84px) }
+  #stage { background:#161410; isolation:isolate }
+  .layer { pointer-events:none }
+  .layer.old { transition:none }
+  #top { padding:calc(var(--sat) + 21px) var(--gutter) 72px; align-items:center; background:linear-gradient(#070604cf,transparent) }
+  .brand { display:flex; align-items:center; gap:9px; font:bold 24px -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:-1.3px; color:var(--fg); border:none; background:none; padding:0 }
+  .brand:before { content:""; width:29px; height:23px; background:var(--accent); clip-path:polygon(0 50%,50% 0,50% 49%,100% 0,100% 100%,50% 51%,50% 100%) }
+  button,summary { cursor:pointer }
+  #place { flex:1; text-align:right }
+  #place .name,#place .sub { max-width:100% }
+  #bottom { position:absolute; inset:auto 0 0; padding:90px var(--gutter) calc(var(--sab) + 20px); background:linear-gradient(transparent,#0c0a07ba 35%,#0c0a07f5); pointer-events:none }
+  #bottom :is(button,a,#timeline,#controls,summary) { pointer-events:auto }
+  #year,.coverYear { font:normal clamp(76px,min(26vw,17vh),164px)/1 Georgia,serif; letter-spacing:-.065em; margin-left:-.045em }
+  #year .ca { color:var(--accent); font:14px monospace; letter-spacing:0; margin-right:10px }
+  #caption { max-height:56px; overflow:hidden; margin:8px 0 16px; max-width:820px; color:#ddd6ce; font-size:13px }
+  #caption b { font-size:16px; font-weight:500 }
+  #caption .title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  #caption a { color:var(--accent) }
+  .actions { display:flex; gap:9px; align-items:center; margin-bottom:16px }
+  .pill { min-height:40px; background:#19171588; border-color:#ffffff50; padding:8px 15px }
+  #retakeBtn { margin:0 }
+  #controls { flex-wrap:wrap; margin-bottom:14px }
+  #timeline { display:flex; gap:14px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; padding:18px 4px 4px; border-top:1px solid #ffffff47; overscroll-behavior:contain }
+  .tick { flex:none; border:0; background:none; color:#dedad3; font:13px monospace; padding:0; text-align:left }
+  .tick img,.tick span { display:grid; place-items:center; width:clamp(82px,23vw,145px); height:clamp(44px,8vh,88px); object-fit:cover; background:#292621; border-radius:8px; margin-bottom:8px; pointer-events:none }
+  .tick.cur { color:var(--accent) }
+  .tick.cur :is(img,span) { outline:2px solid var(--accent); outline-offset:2px }
+  #hint { text-align:left; color:#cec8bf }
+  #toast { top:calc(var(--sat) + 86px); bottom:auto; z-index:12; width:max-content }
+  #empty,#spinner { top:30% }
+  #sheet { background:#151411; isolation:isolate; display:block; overflow:auto; touch-action:pan-y; backdrop-filter:none }
+  #sheet::before,.skyline { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
+  #sheet::before { content:""; z-index:-1; background:linear-gradient(#100d0a88,transparent 28%,#0c0a08db 82%,#0c0a08) }
+  .skyline { z-index:-2; object-fit:cover; opacity:0; transition:opacity .85s ease }
+  .skyline.current { opacity:1 }
+  /* The 1903 view is half sky: on tall screens lift it so the houses clear the text. */
+  @media(max-width:870px) and (orientation:portrait){ .tallSky { top:-45vh; height:130vh; object-position:27% 50% !important } }
+  .mast { display:flex; justify-content:space-between; align-items:center }
+  .cover { font-size:13px; line-height:1.65 }
+  #coverPlace { text-transform:uppercase }
+  .cover { max-width:min(440px,100%); overflow-wrap:anywhere }
+  .mast .pill { padding:7px 12px }
+  .mast .brand { margin-right:auto }
+  .mast { gap:7px }
+  @media(max-width:400px) { .mast .brand { font-size:19px; gap:4px } .mast .pill { padding:6px 9px; font-size:12px } }
+  .coverYear { margin-top:6px }
+  .cover small { text-shadow:0 1px 4px #000 }
+  @media(prefers-reduced-motion:reduce){ .skyline { transition:none } }
+  #sheet * { touch-action:pan-y }
+  .landing { min-height:100%; padding:calc(var(--sat) + 24px) var(--gutter) calc(var(--sab) + 30px); display:flex; flex-direction:column; gap:30px; justify-content:space-between }
+  .welcome { display:flex; align-items:end; justify-content:space-between; gap:26px; flex-wrap:wrap }
+  .cover small { color:#ffcb88; font:600 12px monospace; letter-spacing:2px }
+  .cover a { color:inherit; text-underline-offset:5px }
+  .coverYear { margin-bottom:10px }
+  #sheet .card { max-width:450px; padding:22px; border:1px solid #ffffff35; border-radius:22px; background:#161410ce; backdrop-filter:blur(20px) }
+  .card p { color:#dedad4; font-size:14px; margin:6px 0 16px }
+  .card h1 { font:normal 34px/1.1 Georgia,serif }
+  .card summary { padding:12px 0 4px; font-size:14px; color:#ede4d9 }
+  #testSpot { min-width:0; width:100% }
+  #sheet input { font-size:16px }
+  #sheet .btn { border-radius:28px }
+  #sheet .demos { overflow-x:auto; flex-wrap:nowrap; touch-action:pan-x pan-y; padding:6px 0; scrollbar-width:thin }
+  #sheet .demos .pill { flex:none; touch-action:pan-x pan-y; background:#ffffff0a; min-height:36px }
+  @media(max-width:870px) {
+    .welcome { display:grid; grid-template-columns:minmax(0,1fr); gap:20px }
+    #sheet .card { min-width:0; padding:0; border:none; backdrop-filter:none; background:none }
+    #sheet::before { background:linear-gradient(#100d0a86,transparent 14%,#0c0a08ea 56%,#0c0a08 86%) }
+    .coverYear { font-size:min(24vw,12vh) }
+    .card h1 { font-size:27px }
+    #top .brand { font-size:0; gap:0 }
+    #top { gap:14px }
+    #place { text-align:left }
+    #controls { gap:6px }
+    #controls .pill { padding:7px 11px }
+  }
+  @media(max-height:600px) {
+    #bottom { padding-top:20px; padding-bottom:calc(var(--sab) + 8px) }
+    #year { font-size:48px }
+    #caption,.actions { margin:4px 0 }
+    #hint { display:none }
+    #timeline { padding-top:8px }
+    #top { padding-top:calc(var(--sat) + 8px) }
+    #controls { position:absolute; bottom:100%; background:#151410; padding:10px; border-radius:14px; max-width:90vw }
+  }
+  #searchNotice { color:#dedad4; font-size:12px; margin:8px 0 }
+  #contact { width:min(92vw,390px); padding:24px; background:#191714; color:var(--fg); border:1px solid #fff3; border-radius:22px; touch-action:pan-y }
+  #contact::backdrop { background:#09080499; backdrop-filter:blur(5px) }
+  #contact small { color:var(--accent); letter-spacing:2px }
+  #contact h2 { font:34px Georgia,serif; margin:8px 0 }
+  #contact p,#contactStatus { color:#dedad4; font-size:14px }
+  #address { width:100%; font-size:16px; padding:13px; background:#080706; color:white; border:1px solid #fff5; border-radius:12px; user-select:text }
+  #contactStatus { margin:12px 0 }
+  #contact .row { justify-content:space-between }
 </style>
 </head>
 <body>
@@ -162,11 +222,12 @@
   <img id="layerB" class="layer old" alt="">
   <div id="vignette"></div>
 
-  <div id="year"></div>
+
   <div id="spinner"></div>
   <div id="empty"><b>Nothing archived here yet</b>Try a wider radius, turn off Aim, or walk toward a landmark.</div>
 
   <div id="top">
+    <button id="home" class="brand" aria-label="Rewind — change place">Rewind</button>
     <div id="place">
       <div class="name">Locating…</div>
       <div class="sub">—</div>
@@ -176,16 +237,16 @@
     </div>
   </div>
 
-  <div class="arrow" id="prev" title="Back in time (←)">‹</div>
-  <div class="arrow" id="next" title="Forward (→)">›</div>
-
   <div id="toast"></div>
 
   <div id="bottom">
-    <button class="pill on" id="retakeBtn" hidden>Retake this photo</button>
-    <div id="caption">Point your camera at a place.</div>
-    <div id="timeline"><div id="track"></div></div>
-    <div id="controls">
+    <div id="year">Now</div>
+    <div id="caption"></div>
+    <div class="actions">
+      <button class="pill on" id="retakeBtn" hidden>Retake this photo</button>
+      <button class="pill" id="filters" aria-expanded="false" aria-controls="controls">Filters</button>
+    </div>
+    <div id="controls" hidden>
       <div class="pills" id="radii">
         <button class="pill" data-r="150">150 m</button>
         <button class="pill on" data-r="400">400 m</button>
@@ -198,7 +259,8 @@
         <button class="pill" id="relocate" title="Refresh location">⟳</button>
       </div>
     </div>
-    <div id="hint">Swipe <b>left</b> to go back in time · swipe <b>right</b> to return</div>
+    <div id="timeline" aria-label="Photo timeline"></div>
+    <div id="hint">Swipe left for older photos · Flick to glide · Tap to stop or peek</div>
   </div>
 
   <div id="retake" hidden>
@@ -229,31 +291,64 @@
   </div>
 
   <div id="sheet">
-    <div class="card">
-      <h1>Rewind</h1>
-      <p>Point your camera at any place and swipe left to see what it looked like through the years. Photos come from Wikimedia Commons' geo-tagged archive.</p>
+    <img class="skyline tallSky current" src="covers/1903.jpg" alt="" style="object-position:42% 65%">
+    <img class="skyline" src="covers/1936.jpg" alt="" style="object-position:25% 50%">
+    <img class="skyline" src="covers/1992.jpg" alt="" style="object-position:23% 37%">
+    <img class="skyline" src="covers/2010.jpg" alt="" style="object-position:36% 47%">
+    <div class="landing">
+      <div class="mast">
+        <div class="brand">Rewind</div>
+        <button type="button" class="pill" id="nearMe" title="Preview nearby photos using your location">Near me</button>
+        <button type="button" class="pill" id="coverToggle">Pause</button>
+      </div>
+      <div class="welcome">
+        <div class="cover">
+          <small id="coverPlace">QUEEN ANNE · SEATTLE, WA</small>
+          <div class="coverYear" id="coverYear">1903</div>
+          <a id="coverCredit" target="_blank" rel="noopener"></a> ·
+          <a id="coverLicense" href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a> · Cropped
+        </div>
+        <div class="card">
+      <h1>See this place through time</h1>
+      <p>Point your camera at a landmark and swipe back through historic photos.</p>
       <button class="btn primary" id="start">Start with camera &amp; location</button>
       <div class="row">
-        <input id="q" placeholder="…or type a place (e.g. Pike Place Market)">
+        <input aria-label="Search for a place" id="q" maxlength="200" placeholder="Search for a place">
         <button class="btn ghost" id="go">Go</button>
       </div>
+      <div id="searchNotice" hidden>Place searches are saved privately on GitHub.</div>
       <div class="demos" id="demos"></div>
-      <div id="testbox" style="margin-top:14px;padding:12px;border:1px dashed var(--stroke);border-radius:14px">
-        <div style="font-weight:600;margin-bottom:6px">Not at the place? Test mode</div>
+      <details id="testbox"><summary>Test mode</summary>
         <div style="color:var(--dim);font-size:13px;margin-bottom:8px">Pretend you're standing at a spot. The "now" view becomes a sample picture instead of the camera.</div>
+        <div class="row" style="margin-bottom:8px">
+          <input id="testCity" list="cityList" autocomplete="off" placeholder="Search cities" aria-label="City">
+          <datalist id="cityList"></datalist>
+        </div>
         <div class="row">
-          <select id="testSpot" style="flex:1;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:#0d0d0d;color:#fff;font-size:15px"></select>
+          <select id="testSpot" aria-label="Spot" style="flex:1;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:#0d0d0d;color:#fff;font-size:15px"></select>
         </div>
         <div class="row" style="margin-top:8px">
           <button class="btn ghost" id="testNewest" style="flex:1;margin:0">Use newest archive photo as view</button>
           <label class="btn ghost" style="flex:1;margin:0;text-align:center">Use my photo<input id="testFile" type="file" accept="image/*" style="display:none"></label>
         </div>
+      </details>
+        </div>
       </div>
-      <div class="fine">Camera and compass need HTTPS and a phone. On a laptop, use a demo location — the live view just won't have a camera behind it.</div>
     </div>
   </div>
 </div>
 
+<dialog id="contact" aria-labelledby="contactTitle">
+  <form id="contactForm">
+    <small>OPTIONAL</small>
+    <h2 id="contactTitle">Stay in touch</h2>
+    <p>Leave your email for Rewind updates. We save it privately on GitHub, separately from searches.</p>
+    <input type="email" autocomplete="email" id="address" aria-label="Email address" placeholder="you@example.com" maxlength="254" required>
+    <div id="contactStatus" role="status"></div>
+    <div class="row"><button class="pill" type="button" id="skipContact">Skip</button>
+    <button class="pill on" type="submit" id="saveContact">Save email</button></div>
+  </form>
+</dialog>
 <script>
 (() => {
   // ---------- State ----------
@@ -264,10 +359,10 @@
     photos: [],      // all fetched, sorted newest -> oldest
     view: [],        // filtered by aim
     idx: -1,         // -1 = now (live camera); 0..n-1 = view[idx]
-    activeLayer: 'A', stream: null, fetchSeq: 0,
+    stream: null, fetchSeq: 0,
   };
   const $ = (id) => document.getElementById(id);
-  const cam = $('cam'), layers = { A: $('layerA'), B: $('layerB') };
+  const cam = $('cam'), layers = [$('layerA'), $('layerB')];
   const yearEl = $('year'), caption = $('caption'), toastEl = $('toast');
 
   // ---------- Utils ----------
@@ -372,6 +467,7 @@
 
   // ---------- City indexes (data/cities.json + data/<slug>.json) ----------
   const inBox = (c, lat, lon) => lat >= c.bbox[0] && lon >= c.bbox[1] && lat <= c.bbox[2] && lon <= c.bbox[3];
+  let citiesReady;
   async function loadCities() {
     try { const j = await (await fetch('data/cities.json', { cache: 'no-cache' })).json(); S.cities = j.cities || []; } catch { S.cities = []; }
     const d = $('demos'); d.innerHTML = '';
@@ -380,10 +476,33 @@
         const b = document.createElement('button'); b.className = 'pill'; b.textContent = n; b.dataset.ll = `${la},${lo},${n}`; d.appendChild(b);
       }
     bindDemos();
-    const sel = $('testSpot'); sel.innerHTML = '';
-    for (const c of S.cities) for (const [n, la, lo] of (c.spots || [])) { const o = document.createElement('option'); o.value = `${la},${lo},${n}`; o.textContent = `${n} — ${c.name.split(',')[0]}${c.indexed ? '' : ' (live API)'}`; sel.appendChild(o); }
+    if (S.cities.length) { $('testCity').placeholder = `Search ${S.cities.length.toLocaleString()} cities`; pickTestCity(S.cities[0]); }
   }
+  // Test mode: type a city (thousands of them, so only the best matches are listed), then pick one of its spots.
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function findCities(q, max = 20) {
+    q = plain(q.trim()); if (!q) return [];
+    const starts = [], has = [];
+    for (const c of S.cities) { const n = plain(c.name); if (n === q) return [c]; if (n.startsWith(q)) starts.push(c); else if (n.includes(q)) has.push(c); }
+    const known = (a, b) => (b.spots?.length || 0) - (a.spots?.length || 0); // better-known places have more spots
+    return starts.sort(known).concat(has.sort(known)).slice(0, max);
+  }
+  function pickTestCity(c) {
+    $('testCity').value = c.name; const sel = $('testSpot'); sel.innerHTML = '';
+    for (const [n, la, lo] of (c.spots || [])) { const o = document.createElement('option'); o.value = `${la},${lo},${n}`; o.textContent = `${n}${c.indexed ? '' : ' (live API)'}`; sel.appendChild(o); }
+    S.testCity = c;
+  }
+  $('testCity').onfocus = e => e.target.select();
+  $('testCity').oninput = e => {
+    const m = findCities(e.target.value);
+    if (m.length === 1 && plain(m[0].name) === plain(e.target.value.trim())) return pickTestCity(m[0]);
+    $('cityList').replaceChildren(...m.map(c => { const o = document.createElement('option'); o.value = c.name; return o; }));
+  };
+  // Leaving the field half-typed takes the best match, or puts the previous city back.
+  $('testCity').onchange = e => { const c = findCities(e.target.value)[0] || S.testCity; if (c) pickTestCity(c); };
   function cityFor(lat, lon) { return S.cities.find(c => c.indexed && inBox(c, lat, lon)); }
+  // City areas overlap (Delhi / New Delhi, suburbs), so take the one whose centre is closest.
+  const nearestCity = (lat, lon) => S.cities.filter(c => c.center && inBox(c, lat, lon)).sort((a, b) => distM(lat, lon, ...a.center) - distM(lat, lon, ...b.center))[0];
   async function loadIndex(city) {
     if (S.indexes[city.slug]) return S.indexes[city.slug];
     const j = await (await fetch(`data/${city.slug}.json`)).json();
@@ -410,8 +529,9 @@
     $('place').querySelector('.name').textContent = name || 'Locating…';
     $('place').querySelector('.sub').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} · ${S.radius >= 1000 ? (S.radius / 1000) + ' km' : S.radius + ' m'}`;
     $('spinner').classList.add('show'); $('empty').classList.remove('show');
-    showNow();
+    S.photos = []; S.view = []; S.source = ""; buildTimeline(); render();
     try {
+      await citiesReady; if (seq !== S.fetchSeq) return;
       const city = cityFor(lat, lon);
       const live = () => fetchPhotos(lat, lon, S.radius).then(p => { S.source = 'live Commons'; return p; });
       const photosP = city ? loadIndex(city).then(idx => { S.source = `${city.name.split(',')[0]} index · ${idx.meta.built}`; return fromIndex(idx, lat, lon, S.radius); })
@@ -428,6 +548,7 @@
       else { $('empty').classList.add('show'); }
       // preload the first few
       S.view.slice(0, 4).forEach(p => { const i = new Image(); i.src = p.url; });
+      return photos.length;
     } catch (e) {
       console.error(e); toast('Could not reach Wikimedia. Check your connection.', 4000);
     } finally { if (seq === S.fetchSeq) $('spinner').classList.remove('show'); }
@@ -443,86 +564,359 @@
     $('empty').classList.toggle('show', S.view.length === 0 && S.photos !== null && !$('spinner').classList.contains('show'));
   }
 
-  // ---------- Timeline ----------
-  function buildTimeline() {
-    const tl = $('timeline'); tl.querySelectorAll('.tick,.tlabel').forEach(n => n.remove());
-    const now = new Date().getFullYear();
-    const yrs = S.view.map(p => p.year);
-    const min = yrs.length ? Math.min(...yrs, now - 5) : now - 50;
-    const span = Math.max(1, now - min);
-    const x = y => 2 + 96 * (y - min) / span;
-    const nowTick = document.createElement('div'); nowTick.className = 'tick now'; nowTick.style.left = x(now) + '%'; nowTick.dataset.i = -1; tl.appendChild(nowTick);
-    S.view.forEach((p, i) => { const t = document.createElement('div'); t.className = 'tick'; t.style.left = x(p.year) + '%'; t.dataset.i = i; tl.appendChild(t); });
-    const l1 = document.createElement('div'); l1.className = 'tlabel'; l1.style.left = '2%'; l1.textContent = min; tl.appendChild(l1);
-    const l2 = document.createElement('div'); l2.className = 'tlabel r'; l2.style.left = '98%'; l2.textContent = 'now'; tl.appendChild(l2);
+  // The filmstrip and gestures use the same order: Now, newest … oldest.
+  const stage = $('stage'), strip = $('timeline');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Offline fallback. Only the welcome screen animates.
+  let covers = [...document.querySelectorAll('.skyline')];
+  const coverFiles = [
+    "View from Queen Anne, 1903 (4069120002).gif",
+    "Seattle from Kerry Viewpoint, 1936 (54397583188).jpg",
+    "Seattle skyline and Mount Rainier from Kerry Park, 1992 (51719842636).jpg",
+    "Seattle from Kerry Park (1).jpg"
+];
+  let coverPhotos = coverFiles.map((file,i) => ({
+    year: [1903,1936,1992,2010][i], artist: i === 3 ? 'Bala' : 'Seattle Municipal Archives',
+    license:'CC BY 2.0', page:filePage(file), licensePage:'https://creativecommons.org/licenses/by/2.0/'
+  }));
+  let coverIndex = 0, coverTimer, paused = reduced.matches;
+  function updateCover() {
+    clearTimeout(coverTimer);
+    $('coverToggle').textContent = paused ? 'Play timeline' : 'Pause';
+    const photo = coverPhotos[coverIndex];
+    $('coverYear').textContent = (photo.circa ? 'c. ' : '') + photo.year;
+    $('coverCredit').textContent = (photo.artist || 'Wikimedia Commons') + ' ↗';
+    $('coverCredit').href = photo.page;
+    $('coverLicense').textContent = photo.license || 'Source details';
+    $('coverLicense').href = photo.licensePage || photo.page;
+    if (paused || document.hidden || $('sheet').classList.contains('hide')) return;
+    coverTimer = setTimeout(() => {
+      const next = (coverIndex + 1) % covers.length;
+      if (covers[next].naturalWidth) {
+        covers[coverIndex].classList.remove('current');
+        coverIndex = next;
+        covers[next].classList.add('current');
+      }
+      updateCover();
+    }, 3200);
   }
-  $('timeline').addEventListener('click', e => { const t = e.target.closest('.tick'); if (t) go(+t.dataset.i); });
+  $('coverToggle').onclick = () => { paused = !paused; updateCover(); };
+  document.addEventListener('visibilitychange', updateCover);
+  reduced.addEventListener('change', () => { paused = reduced.matches; updateCover(); });
+  updateCover();
 
-  // ---------- Render ----------
+  // Keep the bundled sequence visible until at least two nearby years decode.
+  let coverRequest = 0;
+  const near = $('nearMe');
+  function cancelPreview() {
+    coverRequest++;
+    near.disabled = false;
+    near.textContent = 'Near me';
+  }
+
+  function selectYears(photos) {
+    // Prefer the smallest neighbourhood with several years of coverage.
+    const valid = photos.filter(p => p.url && p.page && p.year && p.dateLabel !== 'upload date');
+    let years;
+    for (const radius of [400, 1200, 3000]) {
+      years = new Map();
+      for (const p of valid) {
+        if (p.dist > radius) continue;
+        const old = years.get(p.year);
+        if (!old || p.dist < old.dist) years.set(p.year, p);
+      }
+      if (years.size >= 4) break;
+    }
+    const sorted = [...years.values()].sort((a,b) => a.year - b.year);
+    if (sorted.length <= 4) return sorted;
+    return [0,1,2,3].map(n => sorted[Math.round(n*(sorted.length-1)/3)]);
+  }
+
+  async function setPreview(photos, label, request) {
+    const selected = selectYears(photos);
+    if (selected.length < 2 || request !== coverRequest) return false;
+    const frames = await Promise.all(selected.map(async photo => {
+      const img = new Image();
+      img.alt = ''; img.className = 'skyline'; img.src = photo.url;
+      try { await img.decode(); }
+      catch {
+        navigator.serviceWorker?.controller?.postMessage({drop:photo.url});
+        return null;
+      }
+      return {img, photo};
+    }));
+    const ready = frames.filter(Boolean);
+    if (ready.length < 2 || request !== coverRequest) return false;
+    covers.forEach(img => img.remove());
+    covers = ready.map(f => f.img);
+    coverPhotos = ready.map(f => f.photo);
+    coverIndex = 0;
+    covers[0].classList.add('current');
+    $('sheet').prepend(...covers);
+    $('coverPlace').textContent = label;
+    updateCover();
+    return true;
+  }
+
+  async function nearbyPreview(automatic = false) {
+    const request = ++coverRequest;
+    near.disabled = true;
+    near.textContent = 'Locating…';
+    const timeout = setTimeout(() => {
+      if (request !== coverRequest) return;
+      cancelPreview();
+      if (!automatic) toast('Nearby preview timed out. Try searching for a place.', 3500);
+    }, 16000);
+    try {
+      const coords = await locate();
+      if (request !== coverRequest) return;
+      near.textContent = 'Loading…';
+      // Only use approximate coordinates for welcome-screen Wikimedia requests.
+      const lat = +coords.latitude.toFixed(2), lon = +coords.longitude.toFixed(2);
+      const city = cityFor(lat, lon) || nearestCity(lat, lon);
+      let photos;
+      if (city?.indexed) {
+        try { photos = fromIndex(await loadIndex(city), lat, lon, 3000); }
+        catch { /* Fall through to the live archive. */ }
+      }
+      if (request !== coverRequest) return;
+      if (!photos || selectYears(photos).length < 2) photos = await fetchPhotos(lat, lon, 3000);
+      if (request !== coverRequest) return;
+      const name = city?.name || await fetchPlaceName(lat, lon);
+      const label = city ? name : name ? 'Near ' + name : 'Near you';
+      const ok = await setPreview(photos, label, request);
+      if (!ok && request === coverRequest && !automatic) toast('Too few dated photos nearby. Try another place.', 3500);
+    } catch (error) {
+      if (request === coverRequest && !automatic) toast(error.code === 1 ?
+        'Location access is off. Search for a place instead.' : 'Nearby preview unavailable. Try again later.', 3500);
+    } finally {
+      clearTimeout(timeout);
+      if (request === coverRequest) cancelPreview();
+    }
+  }
+  near.onclick = () => nearbyPreview();
+  async function autoPreview() {
+    const request = coverRequest;
+    try {
+      const permission = await navigator.permissions.query({name:'geolocation'});
+      if (permission.state === 'granted' && request === coverRequest && !document.hidden &&
+          !$('sheet').classList.contains('hide')) nearbyPreview(true);
+    } catch { /* No Permissions API: wait for an explicit Near me tap. */ }
+  }
+
+
+  let position = -1, frame = 0, drag = null, peek = 0, wheelTimer = 0;
+  const wrapIndex = n => {
+    const count = S.view.length + 1;
+    return ((n + 1) % count + count) % count - 1;
+  };
+  // Avoid requesting the entire city archive for offscreen thumbnails.
+  const thumbnails = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      target.src = target.dataset.src;
+      thumbnails.unobserve(target);
+    }
+  }, {root:strip,rootMargin:'0px 180px'});
+  function buildTimeline() {
+    thumbnails.disconnect();
+    strip.replaceChildren();
+    for (let i = -1; i < S.view.length; i++) {
+      const p = S.view[i], b = document.createElement('button');
+      b.className = i < 0 ? 'tick now' : 'tick';
+      b.dataset.i = i;
+      if (p) {
+        const img = new Image();
+        img.alt = ''; img.dataset.src = p.url; thumbnails.observe(img);
+        img.onerror = () => {
+          navigator.serviceWorker?.controller?.postMessage({ drop: p.url });
+          img.replaceWith(Object.assign(document.createElement('span'), {textContent:'Unavailable'}));
+        };
+        b.append(img, (p.circa ? 'c. ' : '') + p.year);
+        b.title = p.title;
+      } else {
+        const icon = document.createElement('span');
+        icon.textContent = S.test ? 'View' : '◉';
+        b.append(icon, 'Now');
+      }
+      strip.append(b);
+    }
+  }
+  strip.onclick = e => {
+    const tick = e.target.closest('.tick');
+    if (tick) go(+tick.dataset.i);
+  };
+
   function showNow() {
     $('retakeBtn').hidden = true;
-    Object.values(layers).forEach(l => l.classList.remove('show'));
-    if (S.test?.nowUrl) { $('nowImg').src = S.test.nowUrl; $('nowImg').classList.add('show'); } else $('nowImg').classList.remove('show');
-    $('vignette').classList.remove('show');
-    yearEl.className = ''; yearEl.innerHTML = '';
-    const src = S.source ? ` · ${S.source}` : '';
-    const nowTxt = S.test ? `simulated view${S.test.nowLabel ? ' (' + S.test.nowLabel + ')' : ''}` : (S.stream ? 'live camera' : 'no camera on this device');
-    caption.innerHTML = `<b>Now</b> · ${nowTxt}${S.view.length ? ` · ${S.view.length} archived photos nearby` : ''}${src}`;
+    if (S.test?.nowUrl) { $('nowImg').src = S.test.nowUrl; $('nowImg').classList.add('show'); }
+    else $('nowImg').classList.remove('show');
+    yearEl.textContent = 'Now';
+    const src = S.source ? ' · ' + S.source : '';
+    const nowTxt = S.test ? 'simulated view' + (S.test.nowLabel ? ' (' + S.test.nowLabel + ')' : '') :
+      (S.stream ? 'live camera' : 'no camera on this device');
+    caption.title = "";
+    caption.textContent = nowTxt + (S.view.length ? ' · ' + S.view.length + ' archived photos nearby' : '') + src;
   }
-  function render() {
-    document.querySelectorAll('.tick').forEach(t => t.classList.toggle('cur', +t.dataset.i === S.idx));
-    if (S.idx < 0) return showNow();
-    const p = S.view[S.idx]; if (!p) return showNow();
-    $('retakeBtn').hidden = false;
-    const next = S.activeLayer === 'A' ? 'B' : 'A';
-    const el = layers[next];
-    el.onload = () => {
-      layers[S.activeLayer].classList.remove('show'); el.classList.add('show'); S.activeLayer = next;
-    };
-    el.onerror = () => {
-      navigator.serviceWorker?.controller?.postMessage({ drop: p.url }); el.removeAttribute('src'); // don't keep a broken copy
-      if (S.view[S.idx] === p) toast(navigator.onLine ? 'Could not load this photo' : 'You’re offline and this photo isn’t saved on this phone', 3000);
-    };
-    if (el.src !== p.url) el.src = p.url; else el.onload();
-    $('vignette').classList.add('show');
-    yearEl.innerHTML = `${p.circa ? '<span class="ca">circa</span>' : ''}${p.year}`;
-    yearEl.className = 'pop'; clearTimeout(render._t); render._t = setTimeout(() => { yearEl.className = 'fade'; }, 900);
-    const bits = [];
-    if (p.dist != null) bits.push(`${Math.round(p.dist)} m away`);
-    if (p.artist) bits.push(p.artist);
-    if (p.license) bits.push(p.license);
-    caption.innerHTML = `<b>${esc(p.title)}</b>${p.desc ? ' — ' + esc(p.desc) : ''}<br>${esc(bits.join(' · '))} · <a href="${esc(p.page)}" target="_blank" rel="noopener">Commons ↗</a>`;
-    // preload neighbours
-    [S.idx + 1, S.idx + 2].forEach(i => { if (S.view[i]) { const im = new Image(); im.src = S.view[i].url; } });
-  }
-  function go(i) {
-    if (!S.view.length) { if (i >= 0) toast('No archived photos here'); return; }
-    S.idx = Math.max(-1, Math.min(S.view.length - 1, i)); render();
-    if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
-  }
-  const back = () => go(S.idx + 1), fwd = () => go(S.idx - 1);
 
-  // ---------- Gestures ----------
-  let px = null, py = null, pt = 0;
-  const stage = $('stage');
-  stage.addEventListener('pointerdown', e => { if (e.target.closest('#bottom,#top,#sheet,#retake,.arrow')) return; px = e.clientX; py = e.clientY; pt = Date.now(); });
-  stage.addEventListener('pointerup', e => {
-    if (px == null) return;
-    const dx = e.clientX - px, dy = e.clientY - py, dt = Date.now() - pt; px = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 800) { dx < 0 ? back() : fwd(); }
-    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8 && dt < 300 && S.idx >= 0) { // tap: peek at live camera
-      Object.values(layers).forEach(l => l.classList.toggle('show', false)); $('vignette').classList.remove('show');
-      setTimeout(() => render(), 900);
+  function describe() {
+    const old = strip.querySelector('.cur'), current = strip.children[S.idx + 1];
+    old?.classList.remove('cur'); old?.removeAttribute('aria-current');
+    if (current) {
+      current.classList.add('cur'); current.setAttribute('aria-current','true');
+      strip.scrollLeft = current.offsetLeft - strip.offsetLeft - (strip.clientWidth - current.offsetWidth)/2;
     }
+    const p = S.view[S.idx];
+    if (!p) return showNow();
+    $('retakeBtn').hidden = false;
+    yearEl.innerHTML = (p.circa ? '<span class="ca">circa</span>' : '') + p.year;
+    const bits = [p.dist == null ? '' : Math.round(p.dist) + ' m away', p.artist, p.license].filter(Boolean);
+    caption.innerHTML = '<b class="title">' + esc(p.title) + '</b><a target="_blank" rel="noopener" href="' +
+      esc(p.page) + '">Commons ↗</a> · ' + esc(bits.join(' · ')) + (p.desc ? ' — ' + esc(p.desc) : '');
+    caption.title = [p.title,p.desc,...bits].filter(Boolean).join(' · ');
+  }
+
+  // Only two neighbouring images are composited. Keep the decoded neighbour
+  // visible until the incoming frame loads, even when the user reverses.
+  function blend(value) {
+    const a = Math.floor(value), fraction = value - a;
+    const left = S.view[wrapIndex(a)], right = S.view[wrapIndex(a+1)];
+    const first = layers.find(el => left && el.dataset.url === left.url) ||
+      layers.find(el => !right || el.dataset.url !== right.url) || layers[0];
+    const second = layers.find(el => el !== first);
+    function prepare(el,p) {
+      if (!p) return false;
+      if (el.dataset.url !== p.url) {
+        el.dataset.url = p.url;
+        el.onload = () => { if (!peek) blend(position); };
+        el.onerror = () => {
+          navigator.serviceWorker?.controller?.postMessage({drop:p.url});
+          if (S.view[S.idx] === p) toast(navigator.onLine ? 'Could not load this photo' : 'You’re offline and this photo isn’t saved on this phone',3000);
+        };
+        el.src = p.url;
+      }
+      return el.complete && el.naturalWidth > 0;
+    }
+    const readyA = prepare(first,left), readyB = fraction > 0 && prepare(second,right);
+    const opacity = (el,alpha) => {
+      el.classList.toggle('show',alpha > 0);
+      el.style.opacity = alpha;
+    };
+    if (readyB && second.previousElementSibling !== first) first.after(second);
+    opacity(first,readyA ? (right ? 1 : 1-fraction) : 0);
+    opacity(second,readyB ? (left && !readyA ? 1 : fraction) : 0);
+    $('vignette').classList.toggle('show',!!S.view[S.idx]);
+  }
+  function paint(value,force=false) {
+    position = value;
+    const idx = wrapIndex(Math.round(value));
+    if (idx !== S.idx || force) {
+      S.idx = idx;
+      describe();
+      // Allow a failed frame to retry on the next visit.
+      for (const el of layers) if (el.complete && !el.naturalWidth) delete el.dataset.url;
+    }
+    blend(value);
+  }
+  function stop() {
+    cancelAnimationFrame(frame); clearTimeout(wheelTimer); clearTimeout(peek);
+    frame = wheelTimer = peek = 0; drag = null;
+  }
+  function render() { stop(); paint(S.idx,true); }
+  function go(i) {
+    stop();
+    if (!S.view.length && i >= 0) return toast('No archived photos here');
+    paint(wrapIndex(i),true);
+  }
+  function glide(target,duration=260) {
+    stop();
+    const start = position, distance = target-start, time = performance.now();
+    if (reduced.matches || Math.abs(distance)<.001) return paint(target);
+    function step(now) {
+      const t = Math.max(0,Math.min(1,(now-time)/duration));
+      paint(t===1 ? target : start+distance*(1-(1-t)**2));
+      frame = t<1 ? requestAnimationFrame(step) : 0;
+    }
+    frame = requestAnimationFrame(step);
+  }
+  const span = () => Math.min(540,innerWidth*.84);
+  const blocked = e => R || !$('sheet').classList.contains('hide') ||
+    e.target.closest('button,a,#top,#timeline,#controls,#retake,input,select');
+  stage.addEventListener('pointerdown',e => {
+    if (e.button!==0 || (e.isTrusted && !e.isPrimary) || blocked(e)) return;
+    const moving = !!(frame || wheelTimer || peek);
+    stop(); blend(position);
+    drag = {id:e.pointerId,x:e.clientX,y:e.clientY,start:position,moving,samples:[[e.timeStamp,e.clientX]]};
+    if (e.isTrusted) stage.setPointerCapture(e.pointerId);
   });
-  window.addEventListener('keydown', e => { if (R) { if (e.key === 'Escape') closeRetake(); return; } if (e.key === 'ArrowLeft') back(); if (e.key === 'ArrowRight') fwd(); if (e.key === 'Home') go(-1); });
-  $('prev').onclick = back; $('next').onclick = fwd;
+  stage.addEventListener('pointermove',e => {
+    if (!drag || e.pointerId!==drag.id) return;
+    const dx=drag.x-e.clientX;
+    if (Math.abs(dx)<8 || Math.abs(dx)<Math.abs(drag.y-e.clientY)*1.2) return;
+    drag.samples.push([e.timeStamp,e.clientX]);
+    while (drag.samples.length>2 && drag.samples[1][0]<e.timeStamp-100) drag.samples.shift();
+    if (!reduced.matches) paint(drag.start+dx/span());
+  });
+  function release(e) {
+    if (!drag || drag.id!==e.pointerId) return;
+    const d=drag, dx=d.x-e.clientX, dy=d.y-e.clientY;
+    drag=null;
+    if (e.type==='pointercancel' || Math.abs(dx)<28 || Math.abs(dx)<Math.abs(dy)*1.2) {
+      if (!d.moving && Math.hypot(dx,dy)<8 && S.idx>=0 && e.type==='pointerup') {
+        blend(-1); $('vignette').classList.remove('show');
+        peek=setTimeout(render,900);
+      } else glide(Math.round(position),150);
+      return;
+    }
+    if (!S.view.length) return go(0);
+    const [time,x]=d.samples[0], speed=(x-e.clientX)/Math.max(24,e.timeStamp-time);
+    const dir=Math.sign(dx), origin=Math.round(d.start);
+    // A short stroke always steps once. Only a sustained flick coasts.
+    const flick=!reduced.matches && d.samples.length>1 && Math.abs(dx)>=span()*.26 && speed*dir>=.85;
+    const count=flick ? Math.min(8,Math.max(2,Math.round(Math.abs(speed)*2.3))) : 1;
+    glide(origin+dir*count,flick ? 700+count*215 : 260);
+    navigator.vibrate?.(8);
+  }
+  stage.onpointerup=stage.onpointercancel=release;
+  stage.addEventListener('wheel',e=>{
+    if (blocked(e) || drag || e.ctrlKey || Math.abs(e.deltaX)<=Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const pending=wheelTimer; stop();
+    if (!reduced.matches) paint(position+e.deltaX*(e.deltaMode===1?16:1)/span());
+    else if (!pending) paint(Math.round(position)+Math.sign(e.deltaX));
+    wheelTimer=setTimeout(()=>glide(Math.round(position),180),115);
+  },{passive:false});
+  window.addEventListener('keydown',e=>{
+    if ($('contact').open) return;
+    if (R) { if (e.key==='Escape') closeRetake(); return; }
+    if (!$('sheet').classList.contains('hide')) return;
+    if (e.key==='ArrowLeft') go(S.idx+1);
+    if (e.key==='ArrowRight') go(S.idx-1);
+    if (e.key==='Home') go(-1);
+    if (e.key==='Escape') go(S.idx);
+  });
+  $('filters').onclick=()=>{
+    $('controls').hidden=!$('controls').hidden;
+    $('filters').setAttribute('aria-expanded',String(!$('controls').hidden));
+  };
+  $('home').onclick=()=>{
+    render(); S.fetchSeq++;
+    session++;
+    $('sheet').scrollTop=0;
+    if (S.photos.length) setPreview(S.photos, 'Near ' + S.placeName, ++coverRequest);
+    S.stream?.getTracks().forEach(t=>t.stop()); S.stream=null; cam.srcObject=null;
+    $('sheet').classList.remove('hide'); updateCover(); $('spinner').classList.remove('show');
+    $('toast').classList.remove('show');
+  };
 
   // ---------- Camera ----------
-  async function startCamera() {
+  let session = 0;
+  async function startCamera(token) {
     if (!navigator.mediaDevices?.getUserMedia) return false;
     try {
-      S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (session !== token) { stream.getTracks().forEach(t=>t.stop()); return false; }
+      S.stream = stream;
       cam.srcObject = S.stream;
       const track = S.stream.getVideoTracks()[0];
       cam.classList.toggle('mirror', track.getSettings().facingMode === 'user');
@@ -547,6 +941,7 @@
     return r.blob();
   }
   async function openRetake() {
+    render();
     const p = S.view[S.idx]; if (!p || R) return;
     if (!S.stream && !S.test?.nowUrl) { toast('Retake needs the camera — try on your phone'); return; }
     const r = R = { p, urls: [] };
@@ -679,7 +1074,14 @@
     S.heading = h;
     $('needle').style.transform = `rotate(${-h}deg)`;
     $('compass').classList.remove('off');
-    if (S.aim) { clearTimeout(onOrient._t); onOrient._t = setTimeout(applyFilter, 400); }
+    if (S.aim) {
+      clearTimeout(onOrient._t);
+      onOrient._t = setTimeout(function refresh() {
+        if (!S.aim) return;
+        if (frame || drag || wheelTimer || R) onOrient._t = setTimeout(refresh,400);
+        else applyFilter();
+      },400);
+    }
   }
   async function enableCompass() {
     if (compassOn) return;
@@ -713,26 +1115,83 @@
 
   // ---------- Start sheet ----------
   async function begin({ lat, lon, name, test } = {}) {
-    $('sheet').classList.add('hide');
+    cancelPreview();
+    $('sheet').classList.add('hide'); updateCover();
+    $('controls').hidden = true; $('filters').setAttribute('aria-expanded','false');
+    if (S.test?.nowUrl?.startsWith('blob:')) URL.revokeObjectURL(S.test.nowUrl);
     S.test = test || null;
     if (S.test) {
       if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; cam.srcObject = null; }
       await loadLocation(lat, lon, name);
+      if (test !== S.test || !$('sheet').classList.contains('hide')) return;
       if (S.test.useNewest && S.photos.length) { const p = S.photos[0]; S.test.nowUrl = p.url; S.test.nowPhoto = p; S.test.nowLabel = `${p.year} archive photo`; S.photos = S.photos.slice(1); applyFilter(); }
       showNow(); toast(`Test mode · standing at ${name}`, 3000); return;
     }
-    startCamera().then(ok => { if (!ok) toast('No camera — showing archive only'); if (S.idx < 0) showNow(); });
+    const token = ++session;
+    startCamera(token).then(ok => { if (session !== token) return; if (!ok) toast('No camera — showing archive only'); if (S.idx < 0) showNow(); });
     enableCompass();
     if (lat != null) return loadLocation(lat, lon, name);
-    try { const c = await locate(); loadLocation(c.latitude, c.longitude, ''); }
-    catch (e) { toast('Location denied — pick a place instead', 3500); $('sheet').classList.remove('hide'); }
+    try { const c = await locate(); if (session !== token) return; loadLocation(c.latitude, c.longitude, ''); }
+    catch (e) { if (session !== token) return; $('home').click(); toast('Location denied — pick a place instead', 3500); $('sheet').classList.remove('hide'); }
   }
   $('start').onclick = () => begin();
+  // Only the local GitHub CLI relay accepts submissions.
+  const localRelay = location.origin === 'http://127.0.0.1:8790';
+  $('searchNotice').hidden = !localRelay;
+  async function submitRecord(action, record) {
+    if (!localRelay) return false;
+    try {
+      const response = await fetch('/' + action, {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(record), signal: AbortSignal.timeout(15000)
+      });
+      return response.status === 204;
+    } catch { return false; }
+  }
+
+  const choiceKey='rewind.contact.v1';
+  let choice;
+  try { choice=localStorage.getItem(choiceKey); } catch {}
+  function dismissContact(value) {
+    choice=value;
+    try { localStorage.setItem(choiceKey,value); } catch {}
+    $('address').value='';
+    $('contact').close();
+  }
+  $('skipContact').onclick=()=>dismissContact('skipped');
+  $('contact').oncancel=e=>{ e.preventDefault(); if (!$('saveContact').disabled) dismissContact('skipped'); };
+  $('contactForm').onsubmit=async e=>{
+    e.preventDefault();
+    if ($('saveContact').disabled) return;
+    $('saveContact').disabled=$('skipContact').disabled=true;
+    $('contactStatus').textContent='Saving…';
+    const ok=await submitRecord('email',{email:$('address').value.trim()});
+    $('saveContact').disabled=$('skipContact').disabled=false;
+    if (ok) { dismissContact('saved'); toast('Email saved'); }
+    else $('contactStatus').textContent='Couldn’t save. Retry or skip.';
+  };
   $('go').onclick = async () => {
-    const q = $('q').value.trim(); if (!q) return;
-    $('go').textContent = '…';
-    try { const g = await geocode(q); if (!g) return toast(`Couldn't find “${q}”`); begin(g); }
-    catch { toast('Search failed'); } finally { $('go').textContent = 'Go'; }
+    const query=$('q').value.trim();
+    if (!query || $('go').disabled) return;
+    $('go').disabled=true; $('go').textContent='…';
+    let outcome='search_error', photoCount=null;
+    try {
+      const result=await geocode(query);
+      if (!result) { outcome='not_found'; return toast('Place not found. Try a different name.'); }
+      outcome='archive_error';
+      photoCount=await begin(result) ?? null;
+      if (photoCount!==null) outcome='found';
+    } catch { toast('Search failed'); }
+    finally {
+      $('go').disabled=false; $('go').textContent='Go';
+      if (localRelay) {
+        void submitRecord('search',{query,outcome,photoCount});
+        if (!choice && outcome==='found' && !R && $('sheet').classList.contains('hide')) {
+          render(); $('contact').showModal();
+        }
+      }
+    }
   };
   $('q').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
   function bindDemos() { document.querySelectorAll('.demos .pill').forEach(b => b.onclick = () => {
@@ -742,8 +1201,10 @@
   $('testNewest').onclick = () => begin({ ...testSpot(), test: { useNewest: true } });
   $('testFile').onchange = e => { const f = e.target.files[0]; if (!f) return; begin({ ...testSpot(), test: { nowUrl: URL.createObjectURL(f), nowLabel: 'your photo' } }); };
   // Deep link: index.html#test opens straight into test mode at the first spot
+  if (location.hash === '#test') $('testbox').open = true;
   if (location.hash === '#test') setTimeout(() => $('testbox').scrollIntoView(), 300);
-  loadCities();
+  citiesReady = loadCities();
+  citiesReady.then(autoPreview);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // Keep video alive when returning to tab
