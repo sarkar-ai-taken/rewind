@@ -120,6 +120,7 @@ for (const [where, latitude, longitude, want] of [['away from landmarks', 47.615
   await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start'); await ticks(50);
   await p.keyboard.press('ArrowLeft'); const shown = await p.textContent('#caption');
   release(); await ticks(201);
+  check('photos from the same year are stacked, not hidden', await p.$$eval('.tick:not(.now)', t => new Set(t.map(e => e.style.left + e.style.getPropertyValue('--dy'))).size > 2 * new Set(t.map(e => e.style.left)).size));
   check('live mode grows from 50 to 200 photos, plus one matched by name after a busy reply', true);
   check('the photo on screen stays put while others load', await p.textContent('#caption') === shown);
   check('landmark search names the place and city, old photos first', searches.length === 2 && searches.every(q => q.startsWith('"Taj Mahal" Agra ')) && /1890s/.test(searches[0]), searches[1]);
@@ -182,10 +183,16 @@ await page.click('#vintage');
 await page.click('.pill[data-r="3000"]'); await page.click('#filters'); await page.waitForTimeout(800);
 check('3 km radius → 8 photos (Space Needle included)', (await page.$$eval('.tick:not(.now)', t => t.length)) === 8);
 await swipe(-1); check('caption links to Commons', (await page.$('#caption a')) !== null);
-check('filmstrip is above the photo', await page.locator('.tick.cur').evaluate(el=>{
+check('timeline is above the photo', await page.locator('.tick.cur').evaluate(el=>{
   const r=el.getBoundingClientRect();
-  return el.contains(document.elementFromPoint(r.x+10,r.y+10));
+  return el===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 }));
+{
+  const dots = await page.$$eval('.tick:not(.now)', t => t.map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
+  check('timeline runs from oldest on the left to newest on the right', dots.every((d, i) => !i || d[0] <= dots[i - 1][0]) && dots.at(-1)[0] < dots[0][0]);
+  await page.mouse.click(dots.at(-1)[0] + 8, dots.at(-1)[1] + 10);
+  check('a tap near a dot picks it', await year() === 'circa1912', await year());
+}
 await page.screenshot({ path: path.join(root, 'test/last-normal.png') });
 
 // ---- retake (fake camera) ----

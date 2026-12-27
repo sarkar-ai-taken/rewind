@@ -141,11 +141,14 @@
   .pill { min-height:40px; background:#19171588; border-color:#ffffff50; padding:8px 15px }
   #retakeBtn { margin:0 }
   #controls { flex-wrap:wrap; margin-bottom:14px }
-  #timeline { display:flex; gap:14px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; padding:18px 4px 4px; border-top:1px solid #ffffff47; overscroll-behavior:contain }
-  .tick { flex:none; border:0; background:none; color:#dedad3; font:13px monospace; padding:0; text-align:left }
-  .tick img,.tick span { display:grid; place-items:center; width:clamp(82px,23vw,145px); height:clamp(44px,8vh,88px); object-fit:cover; background:#292621; border-radius:8px; margin-bottom:8px; pointer-events:none }
-  .tick.cur { color:var(--accent) }
-  .tick.cur :is(img,span) { outline:2px solid var(--accent); outline-offset:2px }
+  #timeline { position:relative; height:64px; margin:0 2px; border-top:1px solid #ffffff47; cursor:pointer; touch-action:manipulation }
+  #timeline::before { content:""; position:absolute; left:0; right:0; top:26px; height:2px; background:#ffffff40 }
+  .tick { position:absolute; top:27px; width:6px; height:6px; border-radius:50%; background:#fff; opacity:.6; transform:translate(-50%,calc(-50% + var(--dy,0px))) }
+  .tick.now { width:3px; height:16px; border-radius:2px; opacity:1 }
+  .tick.cur { z-index:1; background:var(--accent); opacity:1; transform:translate(-50%,calc(-50% + var(--dy,0px))) scale(2); box-shadow:0 0 0 2px #ffb45c55 }
+  .tick.now.cur { transform:translate(-50%,-50%) scale(1.4) }
+  .tlabel { position:absolute; bottom:0; color:#dedad3; font:12px monospace }
+  .tlabel.r { right:0 }
   #hint { text-align:left; color:#cec8bf }
   #toast { top:calc(var(--sat) + 86px); bottom:auto; z-index:12; width:max-content }
   #empty,#spinner { top:30% }
@@ -199,7 +202,6 @@
     #year { font-size:48px }
     #caption,.actions { margin:4px 0 }
     #hint { display:none }
-    #timeline { padding-top:8px }
     #top { padding-top:calc(var(--sat) + 8px) }
     #controls { position:absolute; bottom:100%; background:#151410; padding:10px; border-radius:14px; max-width:90vw }
   }
@@ -211,6 +213,7 @@
   .ask p,#contactStatus { color:#dedad4; font-size:14px }
   #address { width:100%; font-size:16px; padding:13px; background:#080706; color:white; border:1px solid #fff5; border-radius:12px; user-select:text }
   #contactStatus { margin:12px 0 }
+  .ask a { color:var(--accent) }
   .ask .row { justify-content:space-between }
 </style>
 </head>
@@ -261,7 +264,7 @@
         <button class="pill" id="relocate" title="Refresh location">⟳</button>
       </div>
     </div>
-    <div id="timeline" aria-label="Photo timeline"></div>
+    <div id="timeline" role="slider" tabindex="0" aria-label="Photo timeline"></div>
     <div id="hint">Swipe left for older photos · Flick to glide · Tap to stop or peek</div>
   </div>
 
@@ -343,7 +346,7 @@
 <dialog id="archivesDialog" class="ask" aria-labelledby="archivesTitle">
   <h2 id="archivesTitle">Search more archives?</h2>
   <p>Rewind can also look in <a href="https://pastvu.com" target="_blank" rel="noopener">PastVu</a> for historic photos and <a href="https://panoramax.fr" target="_blank" rel="noopener">Panoramax</a> for recent street views. Both would receive your position, rounded to about 100 m. You can turn this off under Filters.</p>
-  <div class="row"><button class="pill" type="button" id="archivesNo">Not now</button>
+  <div class="row"><button class="pill" type="button" id="archivesNo" autofocus>Not now</button>
   <button class="pill on" type="button" id="archivesYes">Search them</button></div>
 </dialog>
 <dialog id="contact" class="ask" aria-labelledby="contactTitle">
@@ -699,7 +702,7 @@
     $('empty').classList.toggle('show', S.view.length === 0 && S.photos !== null && !$('spinner').classList.contains('show'));
   }
 
-  // The filmstrip and gestures use the same order: Now, newest … oldest.
+  // Gestures run Now, newest … oldest. The timeline shows the same photos as dots by year, oldest on the left.
   const stage = $('stage'), strip = $('timeline');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // Offline fallback. Only the welcome screen animates.
@@ -845,41 +848,32 @@
     const count = S.view.length + 1;
     return ((n + 1) % count + count) % count - 1;
   };
-  // Avoid requesting the entire city archive for offscreen thumbnails.
-  const thumbnails = new IntersectionObserver(entries => {
-    for (const {target,isIntersecting} of entries) {
-      if (!isIntersecting || !target.isConnected) continue;
-      target.src = target.dataset.src;
-      thumbnails.unobserve(target);
-    }
-  }, {root:strip,rootMargin:'0px 180px'});
+  let ticks = []; // ticks[0] is Now, ticks[i + 1] is S.view[i]
   function buildTimeline() {
-    thumbnails.disconnect();
-    strip.replaceChildren();
-    for (let i = -1; i < S.view.length; i++) {
-      const p = S.view[i], b = document.createElement('button');
-      b.className = i < 0 ? 'tick now' : 'tick';
-      b.dataset.i = i;
-      if (p) {
-        const img = new Image();
-        img.alt = ''; img.dataset.src = p.url; thumbnails.observe(img);
-        img.onerror = () => {
-          navigator.serviceWorker?.controller?.postMessage({ drop: p.url });
-          img.replaceWith(Object.assign(document.createElement('span'), {textContent:'Unavailable'}));
-        };
-        b.append(img, (p.circa ? 'c. ' : '') + p.year);
-        b.title = p.title;
-      } else {
-        const icon = document.createElement('span');
-        icon.textContent = S.test ? 'View' : '◉';
-        b.append(icon, 'Now');
-      }
-      strip.append(b);
-    }
+    const now = new Date().getFullYear(), min = Math.min(now - 5, ...new Set(S.view.map(p => p.year)));
+    const x = year => 2 + 96 * (Math.min(year, now) - min) / (now - min);
+    const dot = (cls, left) => { const t = document.createElement('i'); t.className = cls; t.style.left = left + '%'; return t; };
+    // Photos that would land on the same few pixels are stacked around the line, so busy years look thicker.
+    const stacks = new Map(), slot = Math.max(1, Math.round(5 / (strip.clientWidth || 350) * (now - min) / .96));
+    ticks = [dot('tick now', 98), ...S.view.map(p => {
+      const t = dot('tick', x(p.year)), key = Math.floor((now - p.year) / slot), n = stacks.get(key) || 0;
+      stacks.set(key, n + 1);
+      t.style.setProperty('--dy', (n % 2 ? 1 : -1) * Math.ceil(n % 9 / 2) * 4 + 'px'); // at most 16px either side
+      return t;
+    })];
+    ticks.forEach((t, i) => { t.dataset.i = i - 1; });
+    const label = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+    strip.replaceChildren(...ticks, label('tlabel', S.view.length ? min : ''), label('tlabel r', 'now'));
+    strip.setAttribute('aria-valuemin', min); strip.setAttribute('aria-valuemax', now);
   }
+  // Dots are small, so a tap picks the nearest one.
   strip.onclick = e => {
-    const tick = e.target.closest('.tick');
-    if (tick) go(+tick.dataset.i);
+    let best = null, near = Infinity;
+    for (const t of ticks) {
+      const r = t.getBoundingClientRect(), d = Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY);
+      if (d < near) { near = d; best = t; }
+    }
+    if (best) go(+best.dataset.i);
   };
 
   function showNow() {
@@ -895,12 +889,11 @@
   }
 
   function describe() {
-    const old = strip.querySelector('.cur'), current = strip.children[S.idx + 1];
-    old?.classList.remove('cur'); old?.removeAttribute('aria-current');
-    if (current) {
-      current.classList.add('cur'); current.setAttribute('aria-current','true');
-      strip.scrollLeft = current.offsetLeft - strip.offsetLeft - (strip.clientWidth - current.offsetWidth)/2;
-    }
+    strip.querySelector('.cur')?.classList.remove('cur');
+    ticks[S.idx + 1]?.classList.add('cur');
+    const shown = S.view[S.idx];
+    strip.setAttribute('aria-valuenow', shown ? shown.year : new Date().getFullYear());
+    strip.setAttribute('aria-valuetext', shown ? `${shown.year}, ${shown.title}` : 'Now');
     const p = S.view[S.idx];
     if (!p) return showNow();
     $('retakeBtn').hidden = !!p.noRetake;

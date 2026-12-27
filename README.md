@@ -79,7 +79,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 | Tap the Rewind logo | Stop the camera and choose another place |
 | **Filters** | Show radius, Vintage, Aim and GPS controls |
 | Tap a stationary photo | Peek at the live camera for ~1 s |
-| Tap a filmstrip thumbnail | Jump to that photo |
+| Tap the timeline | Jump to the nearest dot. Each dot is a photo; thicker bunches mean more photos from those years |
 | **Retake this photo** | Line up the live view with the old photo, shoot, and save or share a then-and-now image |
 | `Home` | Back to *now* |
 | 150 m / 400 m / 1 km / 3 km | Search radius |
