@@ -77,6 +77,13 @@ check('denied location keeps bundled timeline',await paris.evaluate(()=>window.l
 await welcome.close();
 
 await page.screenshot({path:path.join(root,'test/last-home.png')});
+for (const [where, latitude, longitude, want] of [['away from landmarks', 47.6155, -122.3210, 'Seattle, WA'], ['in a small Indian town', 27.7028, 81.9343, 'Bhinga, Uttar Pradesh'], ['outside every city', 0, -30, 'Le Panier']]) {
+  const c = await browser.newContext({ geolocation: { latitude, longitude }, permissions: ['geolocation'] });
+  await c.route(/wiki(pedia|media)\.org\//, r => r.fulfill({ json: { query: { geosearch: [{ title: 'Le Panier' }], pages: {} } } }));
+  const p = await c.newPage(); await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start');
+  const got = await p.waitForFunction(() => { const t = document.querySelector('#place .name').textContent; return t !== 'Locating…' && t; }).then(h => h.jsonValue());
+  check(`place name ${where}`, got === want, got); await c.close();
+}
 await page.click('#start'); await page.waitForTimeout(1500);
 check('place is named after the landmark, not the nearest article', (await page.textContent('#place .name')) === 'Pike Place Market');
 check('uses the Seattle index, not live API', (await page.textContent('#caption')).includes('Seattle index'), await page.textContent('#caption'));
