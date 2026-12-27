@@ -27,6 +27,14 @@ let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${extra ? ' — ' + extra : ''}`); if (!ok) failed++; };
 
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }); // fake camera: green test pattern
+// No test may reach the other archives; a test that wants them adds its own route on top.
+const newContext = browser.newContext.bind(browser);
+browser.newContext = async o => {
+  const c = await newContext(o);
+  await c.route(/pastvu\.com\//, r => r.fulfill({ json: { result: { photos: [] } } }));
+  await c.route(/panoramax\.xyz\//, r => r.fulfill({ json: { features: [] } }));
+  return c;
+};
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 47.6097, longitude: -122.3422 }, permissions: ['geolocation', 'camera'] });
 await ctx.route(/\/data\/seattle\.json$/, async r => r.fulfill({ contentType: 'application/json', body: await readFile(path.join(root, 'test/fixtures/seattle-sample.json')) }));
 await ctx.route(/commons\.wikimedia\.org\/w\/index\.php\?title=Special:Redirect/, r => { const m = decodeURIComponent(r.request().url()).match(/file\/(.+?)&/); r.fulfill({ contentType: 'image/svg+xml', body: placeholder(m ? m[1].replace(/ sample\.jpg$/, '') : '?') }); });
@@ -87,6 +95,46 @@ for (const [where, latitude, longitude, want] of [['away from landmarks', 47.615
   const p = await c.newPage(); await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start');
   const got = await p.waitForFunction(() => { const t = document.querySelector('#place .name').textContent; return t !== 'Locating…' && t; }).then(h => h.jsonValue());
   check(`place name ${where}`, got === want, got); await c.close();
+}
+{ // Live mode: 50 photos first, then up to 200, landmark matches, and (once allowed) the other archives.
+  const c = await browser.newContext({ geolocation: { latitude: 27.17512, longitude: 78.04213 }, permissions: ['geolocation'], serviceWorkers: 'block' });
+  const file = (id, year, geo, stamp) => ({ pageid: id, title: `File:Photo ${id}.jpg`, ...(geo ? { coordinates: [{ lat: 27.1751, lon: 78.0421 }] } : {}),
+    imageinfo: [{ mime: 'image/jpeg', timestamp: '2020-01-01T00:00:00Z', thumburl: `https://thumb.wikimedia.org/${id}.jpg`, descriptionurl: `https://commons.wikimedia.org/wiki/File:Photo_${id}.jpg`, extmetadata: stamp ? {} : { DateTimeOriginal: { value: String(year) } } }] });
+  const pagesOf = list => ({ batchcomplete: '', query: { pages: Object.fromEntries(list.map(p => [p.pageid, p])) } });
+  const searches = [], sent = []; let busy = true, release; const held = new Promise(r => { release = r; });
+  await c.route(/wikimedia\.org\/w\/api\.php/, async r => {
+    const q = new URL(r.request().url()).searchParams;
+    if (q.get('generator') === 'geosearch') return r.fulfill({ json: pagesOf(Array.from({ length: 50 }, (_, i) => file(i + 1, 2000 + i % 10, true))) });
+    if (q.get('list') === 'geosearch') { await held; return r.fulfill({ json: { query: { geosearch: Array.from({ length: +q.get('gslimit') }, (_, i) => ({ pageid: i + 1 })) } } }); }
+    if (q.get('pageids')) return r.fulfill({ json: pagesOf(q.get('pageids').split('|').map(id => file(+id, 1980 + id % 10, true))) });
+    if (busy) { busy = false; return r.fulfill({ json: { error: { code: 'cirrussearch-too-busy-error' } } }); }
+    searches.push(q.get('gsrsearch')); // 901: old scan · 1: already shown · 902: only has an upload date
+    return r.fulfill({ json: pagesOf([file(901, 1895), file(1, 2000), file(902, 0, false, true)]) });
+  });
+  await c.route(/thumb\.wikimedia\.org|img\.pastvu\.com|pano\.test/, r => r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: placeholder('Taj') }));
+  await c.route(/api\.pastvu\.com/, r => { const p = JSON.parse(new URL(r.request().url()).searchParams.get('params')); sent.push(p.geo.join()); return r.fulfill({ json: { result: { photos: [{ cid: 7, file: 'a/b.jpg', title: 'Taj from the river', geo: [27.176, 78.042], year: 1870 }] } } }); });
+  await c.route(/api\.panoramax\.xyz/, r => { sent.push(new URL(r.request().url()).searchParams.get('place_position'));
+    const f = (id, drive) => ({ id, collection: drive, geometry: { coordinates: [78.042, 27.175] }, properties: { datetime: '2031-05-01T00:00:00Z', license: 'CC-BY-SA-4.0' }, providers: [{ name: 'Mapper', roles: ['producer'] }], assets: { sd: { href: `https://pano.test/${id}.jpg` } } });
+    return r.fulfill({ json: { features: [f('p1', 'd1'), f('p2', 'd1')] } }); });
+  const p = await c.newPage(), ticks = n => p.waitForFunction(n => document.querySelectorAll('.tick:not(.now)').length === n, n, { timeout: 20000 });
+  await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start'); await ticks(50);
+  await p.keyboard.press('ArrowLeft'); const shown = await p.textContent('#caption');
+  release(); await ticks(201);
+  check('live mode grows from 50 to 200 photos, plus one matched by name after a busy reply', true);
+  check('the photo on screen stays put while others load', await p.textContent('#caption') === shown);
+  check('landmark search names the place and city, old photos first', searches.length === 2 && searches.every(q => q.startsWith('"Taj Mahal" Agra ')) && /1890s/.test(searches[0]), searches[1]);
+  await p.keyboard.press('Home'); await p.keyboard.press('ArrowRight');
+  check('a name match says its location is approximate', /1895/.test(await p.textContent('#year')) && /location approximate/.test(await p.textContent('#caption')));
+  check('GPS position is not sent to other archives without asking', sent.length === 0 && await p.isVisible('#askArchives'));
+  await p.click('#askArchives'); await p.click('#archivesYes'); await ticks(203);
+  check('after agreeing, only a rounded position is sent', sent.length === 2 && sent.includes('27.175,78.042') && sent.includes('78.042,27.175'), sent.join(' | '));
+  await p.keyboard.press('Home'); await p.keyboard.press('ArrowRight');
+  check('PastVu photo links to its page and offers no Retake', await p.getAttribute('#caption a', 'href') === 'https://pastvu.com/p/7' && /PastVu/.test(await p.textContent('#caption a')) && !await p.isVisible('#retakeBtn'));
+  await p.keyboard.press('Home'); await p.keyboard.press('ArrowLeft');
+  check('Panoramax photo is credited, one per drive', /Panoramax.*Mapper.*CC-BY-SA-4\.0/.test(await p.textContent('#caption')) && await p.isVisible('#retakeBtn'));
+  await p.click('#filters'); await p.click('#archives'); await ticks(201);
+  check('turning the archives off removes their photos', await p.evaluate(() => localStorage.getItem('rewind.archives.v1')) === 'off' && !await p.isVisible('#askArchives'));
+  await c.close();
 }
 { // A contributed city index must not be able to inject markup.
   const c = await browser.newContext({ geolocation: { latitude: 47.6097, longitude: -122.3422 }, permissions: ['geolocation'], serviceWorkers: 'block' });

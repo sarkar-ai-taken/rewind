@@ -204,14 +204,14 @@
     #controls { position:absolute; bottom:100%; background:#151410; padding:10px; border-radius:14px; max-width:90vw }
   }
   #searchNotice { color:#dedad4; font-size:12px; margin:8px 0 }
-  #contact { width:min(92vw,390px); padding:24px; background:#191714; color:var(--fg); border:1px solid #fff3; border-radius:22px; touch-action:pan-y }
-  #contact::backdrop { background:#09080499; backdrop-filter:blur(5px) }
+  .ask { width:min(92vw,390px); padding:24px; background:#191714; color:var(--fg); border:1px solid #fff3; border-radius:22px; touch-action:pan-y }
+  .ask::backdrop { background:#09080499; backdrop-filter:blur(5px) }
   #contact small { color:var(--accent); letter-spacing:2px }
-  #contact h2 { font:34px Georgia,serif; margin:8px 0 }
-  #contact p,#contactStatus { color:#dedad4; font-size:14px }
+  .ask h2 { font:34px Georgia,serif; margin:8px 0 }
+  .ask p,#contactStatus { color:#dedad4; font-size:14px }
   #address { width:100%; font-size:16px; padding:13px; background:#080706; color:white; border:1px solid #fff5; border-radius:12px; user-select:text }
   #contactStatus { margin:12px 0 }
-  #contact .row { justify-content:space-between }
+  .ask .row { justify-content:space-between }
 </style>
 </head>
 <body>
@@ -244,6 +244,7 @@
     <div id="caption"></div>
     <div class="actions">
       <button class="pill on" id="retakeBtn" hidden>Retake this photo</button>
+      <button class="pill" id="askArchives" hidden>+ More archives</button>
       <button class="pill" id="filters" aria-expanded="false" aria-controls="controls">Filters</button>
     </div>
     <div id="controls" hidden>
@@ -256,6 +257,7 @@
       <div class="pills">
         <button class="pill" id="vintage" title="Only photos older than 30 years">Vintage</button>
         <button class="pill" id="aim" title="Only show photos in the direction you're pointing">Aim</button>
+        <button class="pill" id="archives" title="Also search PastVu and Panoramax">More archives</button>
         <button class="pill" id="relocate" title="Refresh location">⟳</button>
       </div>
     </div>
@@ -338,7 +340,13 @@
   </div>
 </div>
 
-<dialog id="contact" aria-labelledby="contactTitle">
+<dialog id="archivesDialog" class="ask" aria-labelledby="archivesTitle">
+  <h2 id="archivesTitle">Search more archives?</h2>
+  <p>Rewind can also look in <a href="https://pastvu.com" target="_blank" rel="noopener">PastVu</a> for historic photos and <a href="https://panoramax.fr" target="_blank" rel="noopener">Panoramax</a> for recent street views. Both would receive your position, rounded to about 100 m. You can turn this off under Filters.</p>
+  <div class="row"><button class="pill" type="button" id="archivesNo">Not now</button>
+  <button class="pill on" type="button" id="archivesYes">Search them</button></div>
+</dialog>
+<dialog id="contact" class="ask" aria-labelledby="contactTitle">
   <form id="contactForm">
     <small>OPTIONAL</small>
     <h2 id="contactTitle">Stay in touch</h2>
@@ -425,33 +433,35 @@
     return { lat: p.coordinates[0].lat, lon: p.coordinates[0].lon, name: p.title };
   }
 
-  async function fetchPhotos(lat, lon, radius) {
-    const base = {
-      action: 'query', generator: 'geosearch', ggscoord: `${lat}|${lon}`, ggsradius: Math.min(radius, 10000),
-      ggslimit: 50, ggsnamespace: 6, ggsprop: 'type|name',
-      prop: 'imageinfo|coordinates', iiprop: 'url|extmetadata|timestamp|mime', iiurlwidth: Math.min(1600, Math.round(window.innerWidth * devicePixelRatio * 1.2)),
-      iiextmetadatafilter: 'DateTimeOriginal|DateTime|ImageDescription|Artist|LicenseShortName|Credit',
-    };
-    // The API truncates imageinfo on big responses and hands back a `continue` token — follow it and merge.
+  const PHOTO_PROPS = () => ({
+    action: 'query', prop: 'imageinfo|coordinates', colimit: 50, iiprop: 'url|extmetadata|timestamp|mime', iiurlwidth: Math.min(1600, Math.round(window.innerWidth * devicePixelRatio * 1.2)),
+    iiextmetadatafilter: 'DateTimeOriginal|DateTime|ImageDescription|Artist|LicenseShortName|Credit',
+  });
+  // The API truncates imageinfo on big responses and hands back a `continue` token — follow it and merge.
+  // `batchcomplete` means the rest of `continue` is only the next page of search results.
+  async function commonsPages(params, ask = p => wm('commons.wikimedia.org', p)) {
     const merged = {}; let cont = {};
     for (let i = 0; i < 6; i++) {
-      const j = await wm('commons.wikimedia.org', { ...base, ...cont });
+      const j = await ask({ ...PHOTO_PROPS(), ...params, ...cont });
       for (const [id, p] of Object.entries(j.query?.pages || {})) {
         const m = merged[id] || (merged[id] = {});
         Object.assign(m, p, { imageinfo: p.imageinfo || m.imageinfo, coordinates: p.coordinates || m.coordinates });
       }
-      if (!j.continue) break; cont = j.continue;
+      if (!j.continue || 'batchcomplete' in j) break; cont = j.continue;
     }
-    const pages = Object.values(merged);
+    return Object.values(merged);
+  }
+  // byName: found by its text, not its position, so it needs a real date and gets no distance.
+  function toPhotos(pages, lat, lon, byName = false) {
     const out = [];
     for (const p of pages) {
       const ii = p.imageinfo?.[0]; if (!ii || !/^image\/(jpeg|png|webp|gif)/.test(ii.mime || '')) continue;
       const meta = ii.extmetadata || {};
-      const y = parseYear(meta, ii.timestamp); if (!y) continue;
-      const c = p.coordinates?.[0];
+      const y = byName ? parseYear({ DateTimeOriginal: meta.DateTimeOriginal }) : parseYear(meta, ii.timestamp); if (!y) continue;
+      const c = byName ? null : p.coordinates?.[0];
       out.push({
         title: (p.title || '').replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' '),
-        url: ii.thumburl || ii.url, page: ii.descriptionurl,
+        url: ii.thumburl || ii.url, page: ii.descriptionurl, byName,
         year: y.year, circa: y.circa, dateLabel: y.label,
         desc: stripHtml(meta.ImageDescription?.value).replace(/https?:\/\/\S+/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, 220),
         artist: stripHtml(meta.Artist?.value).slice(0, 60),
@@ -461,9 +471,120 @@
         bearing: c ? bearing(lat, lon, c.lat, c.lon) : null,
       });
     }
-    // newest first; among same year, nearest first
-    out.sort((a, b) => b.year - a.year || (a.dist ?? 1e9) - (b.dist ?? 1e9));
-    return out;
+    return out.sort(byYear);
+  }
+  // newest first; among same year, nearest first
+  const byYear = (a, b) => b.year - a.year || (a.dist ?? 1e9) - (b.dist ?? 1e9);
+  const FIRST = 50, NEARBY = 200;
+  async function fetchPhotos(lat, lon, radius) {
+    return toPhotos(await commonsPages({ generator: 'geosearch', ggscoord: `${lat}|${lon}`, ggsradius: Math.min(radius, 10000), ggslimit: FIRST, ggsnamespace: 6 }), lat, lon);
+  }
+
+  // ---------- More photos, added to the timeline after the first ones show ----------
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  // Commons turns away anonymous callers when busy, so these run one at a time and wait once before giving up.
+  async function wmPatient(params) {
+    for (let last = false; ; last = true) {
+      try {
+        const j = await wm('commons.wikimedia.org', params);
+        if (j.error) throw new Error(`Commons ${j.error.code}`);
+        return j;
+      } catch (e) { if (last) throw e; await pause(6000); }
+    }
+  }
+  async function moreNearby(lat, lon, radius, add) {
+    const j = await wmPatient({ action: 'query', list: 'geosearch', gscoord: `${lat}|${lon}`, gsradius: Math.min(radius, 10000), gslimit: NEARBY, gsnamespace: 6 });
+    const ids = (j.query?.geosearch || []).slice(FIRST).map(r => r.pageid);
+    for (let i = 0; i < ids.length; i += 50)
+      if (!await add(toPhotos(await commonsPages({ pageids: ids.slice(i, i + 50).join('|') }, wmPatient), lat, lon))) return;
+  }
+  // Many files, old scans above all, have no coordinates. Find those by the landmark's name: once for
+  // the best matches, once more for old ones, which recent photos would otherwise crowd out.
+  const OLD_WORDS = '1880s OR 1890s OR 1900s OR 1910s OR 1920s OR 1930s OR 1940s OR 1950s OR 1960s OR postcard OR historical OR vintage';
+  async function byLandmark(landmark, city, add) {
+    const clean = t => t.replace(/\([^)]*\)|"/g, ' ').replace(/\s+/g, ' ').trim();
+    const q = `"${clean(landmark)}" ${clean(city.split(',')[0])} -hastemplate:Location`;
+    for (const gsrsearch of [`${q} ${OLD_WORDS}`, q])
+      if (!await add(toPhotos(await commonsPages({ generator: 'search', gsrsearch, gsrnamespace: 6, gsrlimit: 50 }, wmPatient), 0, 0, true))) return;
+  }
+  async function getJson(url) {
+    const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(25000) });
+    if (!r.ok) throw new Error(`${new URL(url).hostname} ${r.status}`);
+    return r.json();
+  }
+  const located = (lat, lon, la, lo) => ({ lat: la, lon: lo, dist: distM(lat, lon, la, lo), bearing: bearing(lat, lon, la, lo) });
+  // PastVu: historic photos posted by its members. Its rules allow personal, non-commercial use, so each
+  // photo links to its page there (which names the author and origin) and can't be used in a Retake.
+  async function fromPastVu(at, lat, lon, radius, add) {
+    for (const skip of [0, 30]) { // 30 is the most it returns at once
+      const j = await getJson('https://api.pastvu.com/api2?method=photo.giveNearestPhotos&params=' + encodeURIComponent(JSON.stringify({ geo: at, distance: radius, limit: 30, skip })));
+      const rows = j.result?.photos || [];
+      const ok = await add(rows.filter(p => p.file && p.geo && Number.isInteger(p.year)).map(p => ({
+        title: p.title || 'Untitled', url: 'https://img.pastvu.com/d/' + p.file, page: 'https://pastvu.com/p/' + p.cid, source: 'PastVu',
+        year: p.year, circa: !!p.year2 && p.year2 !== p.year, desc: '', artist: '', license: 'personal, non-commercial use', noRetake: true,
+        ...located(lat, lon, ...p.geo),
+      })));
+      if (!ok || rows.length < 30) return;
+    }
+  }
+  // Panoramax: recent open street-level photos taken facing the place. 360° frames would look warped here.
+  // They come as long drives, so keep the nearest frame of each drive, and at most three a year.
+  async function fromPanoramax(at, lat, lon, radius, add) {
+    const j = await getJson('https://api.panoramax.xyz/api/search?' + new URLSearchParams({ place_position: `${at[1]},${at[0]}`, place_distance: `0-${Math.min(radius, 400)}`, filter: 'field_of_view<360', limit: 100 }));
+    const all = (j.features || []).filter(f => f.assets?.sd?.href && f.geometry?.coordinates && /^\d{4}/.test(f.properties?.datetime || '')).map(f => ({
+      drive: f.collection, title: 'Street view', url: f.assets.sd.href, page: `https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(f.id)}`, source: 'Panoramax',
+      year: +f.properties.datetime.slice(0, 4), circa: false, desc: '', license: f.properties.license || '',
+      artist: f.providers?.find(p => p.roles?.includes('producer'))?.name || '',
+      ...located(lat, lon, f.geometry.coordinates[1], f.geometry.coordinates[0]),
+    })).sort((a, b) => a.dist - b.dist);
+    const drives = new Set(), years = {};
+    await add(all.filter(p => !drives.has(p.drive) && (years[p.year] = (years[p.year] || 0) + 1) <= 3 && drives.add(p.drive)));
+  }
+
+  // Add photos without moving the one on screen. False once the user has gone somewhere else.
+  async function addPhotos(seq, extra) {
+    while (seq === S.fetchSeq && (frame || drag || wheelTimer || peek || R)) await pause(300);
+    if (seq !== S.fetchSeq) return false;
+    const seen = new Set([...S.photos, S.test?.nowPhoto].filter(Boolean).flatMap(p => [p.page, p.source ? '' : p.title]));
+    extra = extra.filter(p => !seen.has(p.page) && (p.source || !seen.has(p.title)));
+    if (!extra.length) return true;
+    const current = S.view[S.idx];
+    S.photos = S.photos.concat(extra).sort(byYear);
+    applyFilter(current);
+    return true;
+  }
+  // The other archives are new services, so someone's own position is only sent (rounded to about 100 m)
+  // after they agree. A place picked by name is not their position.
+  const archivesKey = 'rewind.archives.v1';
+  try { S.archives = localStorage.getItem(archivesKey); } catch {}
+  const archivesOn = () => S.archives === 'on' || (S.archives !== 'off' && !S.gps);
+  function showArchives() {
+    $('archives').classList.toggle('on', archivesOn());
+    $('askArchives').hidden = !(S.gps && !S.archives);
+  }
+  function setArchives(value) {
+    S.archives = value; try { localStorage.setItem(archivesKey, value); } catch {}
+    $('archivesDialog').close(); showArchives();
+    if (value === 'on' && S.lat != null) loadArchives(S.fetchSeq);
+    else if (S.photos.some(p => p.source)) { const current = S.view[S.idx]; S.photos = S.photos.filter(p => !p.source); applyFilter(current); }
+  }
+  function loadArchives(seq) {
+    if (!archivesOn()) return Promise.resolve();
+    const { lat, lon, radius } = S, at = [+lat.toFixed(3), +lon.toFixed(3)];
+    const add = extra => archivesOn() ? addPhotos(seq, extra) : false;
+    return Promise.all([fromPastVu, fromPanoramax].map(f => f(at, lat, lon, radius, add).catch(e => console.warn(f.name, e))));
+  }
+  async function loadMore(seq, live, name) {
+    if (!navigator.onLine) return;
+    const { lat, lon, radius } = S, add = extra => addPhotos(seq, extra), before = S.photos.length;
+    const city = nearestCity(lat, lon)?.name || '';
+    // A city's own name would match photos from all over it, so only landmarks are searched for.
+    const landmark = nearestSpot(lat, lon) || (name && city && name !== cityLabel(lat, lon) && !/ centre$/.test(name) && !S.cities.some(c => c.name.split(',')[0] === name.split(',')[0]) ? name : '');
+    await Promise.all([loadArchives(seq), (async () => {
+      if (live) await moreNearby(lat, lon, radius, add).catch(e => console.warn('more nearby', e));
+      if (landmark && seq === S.fetchSeq) await byLandmark(landmark, city, add).catch(e => console.warn('landmark search', e));
+    })()]);
+    if (seq === S.fetchSeq && S.photos.length > before) toast(`Now ${S.view.length} photos`);
   }
 
   // ---------- City indexes (data/cities.json + data/<slug>.json) ----------
@@ -536,7 +657,7 @@
 
   // ---------- Load for a location ----------
   async function loadLocation(lat, lon, name) {
-    S.lat = lat; S.lon = lon; S.idx = -1;
+    S.lat = lat; S.lon = lon; S.idx = -1; showArchives();
     const seq = ++S.fetchSeq;
     $('place').querySelector('.name').textContent = name || 'Locating…';
     $('place').querySelector('.sub').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)} · ${S.radius >= 1000 ? (S.radius / 1000) + ' km' : S.radius + ' m'}`;
@@ -544,8 +665,8 @@
     S.photos = []; S.view = []; S.source = ""; buildTimeline(); render();
     try {
       await citiesReady; if (seq !== S.fetchSeq) return;
-      const city = cityFor(lat, lon);
-      const live = () => fetchPhotos(lat, lon, S.radius).then(p => { S.source = 'live Commons'; return p; });
+      const city = cityFor(lat, lon); let isLive = false;
+      const live = () => fetchPhotos(lat, lon, S.radius).then(p => { S.source = 'live Commons'; isLive = true; return p; });
       const photosP = city ? loadIndex(city).then(idx => { S.source = `${city.name.split(',')[0]} index · ${idx.meta.built}`; return fromIndex(idx, lat, lon, S.radius); })
                                             .catch(e => { console.warn('index unavailable, using live API', e); return live(); })
                            : live();
@@ -560,17 +681,19 @@
       else { $('empty').classList.add('show'); }
       // preload the first few
       S.view.slice(0, 4).forEach(p => { const i = new Image(); i.src = p.url; });
+      loadMore(seq, isLive, name);
       return photos.length;
     } catch (e) {
       console.error(e); toast('Could not reach Wikimedia. Check your connection.', 4000);
     } finally { if (seq === S.fetchSeq) $('spinner').classList.remove('show'); }
   }
 
-  function applyFilter() {
+  function applyFilter(keep) {
     let v = S.photos;
     if (S.vintage) { const cut = new Date().getFullYear() - 30; v = v.filter(p => p.year <= cut); }
-    if (S.aim && S.heading != null) v = v.filter(p => p.bearing == null || angDiff(p.bearing, S.heading) <= 45);
+    if (S.aim && S.heading != null) v = v.filter(p => p.bearing != null && angDiff(p.bearing, S.heading) <= 45);
     S.view = v;
+    if (keep) S.idx = v.indexOf(keep);
     if (S.idx >= S.view.length) S.idx = S.view.length - 1;
     buildTimeline(); render();
     $('empty').classList.toggle('show', S.view.length === 0 && S.photos !== null && !$('spinner').classList.contains('show'));
@@ -628,7 +751,7 @@
 
   function selectYears(photos) {
     // Prefer the smallest neighbourhood with several years of coverage.
-    const valid = photos.filter(p => p.url && p.page && p.year && p.dateLabel !== 'upload date');
+    const valid = photos.filter(p => p.url && p.page && p.year && p.dateLabel !== 'upload date' && p.dist != null && !p.source); // covers are credited to Commons
     let years;
     for (const radius of [400, 1200, 3000]) {
       years = new Map();
@@ -780,11 +903,11 @@
     }
     const p = S.view[S.idx];
     if (!p) return showNow();
-    $('retakeBtn').hidden = false;
+    $('retakeBtn').hidden = !!p.noRetake;
     yearEl.innerHTML = (p.circa ? '<span class="ca">circa</span>' : '') + esc(p.year);
-    const bits = [p.dist == null ? '' : Math.round(p.dist) + ' m away', p.artist, p.license].filter(Boolean);
+    const bits = [p.byName ? 'matched by name, location approximate' : p.dist == null ? '' : Math.round(p.dist) + ' m away', p.artist, p.license].filter(Boolean);
     caption.innerHTML = '<b class="title">' + esc(p.title) + '</b><a target="_blank" rel="noopener" href="' +
-      esc(p.page) + '">Commons ↗</a> · ' + esc(bits.join(' · ')) + (p.desc ? ' — ' + esc(p.desc) : '');
+      esc(p.page) + '">' + (p.source || 'Commons') + ' ↗</a> · ' + esc(bits.join(' · ')) + (p.desc ? ' — ' + esc(p.desc) : '');
     caption.title = [p.title,p.desc,...bits].filter(Boolean).join(' · ');
   }
 
@@ -899,7 +1022,7 @@
     wheelTimer=setTimeout(()=>glide(Math.round(position),180),115);
   },{passive:false});
   window.addEventListener('keydown',e=>{
-    if ($('contact').open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (R) { if (e.key==='Escape') closeRetake(); return; }
     if (!$('sheet').classList.contains('hide')) return;
     if (e.key==='ArrowLeft') go(S.idx+1);
@@ -954,7 +1077,7 @@
   }
   async function openRetake() {
     render();
-    const p = S.view[S.idx]; if (!p || R) return;
+    const p = S.view[S.idx]; if (!p || p.noRetake || R) return;
     if (!S.stream && !S.test?.nowUrl) { toast('Retake needs the camera — try on your phone'); return; }
     const r = R = { p, urls: [] };
     const load = async (img, src) => {
@@ -1018,7 +1141,7 @@
     g.font = font(22);
     const credit = [
       ...wrap(g, `Then: “${p.title}”`, W - pad * 2, 2),
-      ...wrap(g, `${p.artist || 'Unknown author'} · ${p.license || 'see source for licence'} · Wikimedia Commons (cropped)`, W - pad * 2, 2),
+      ...wrap(g, `${p.artist || 'Unknown author'} · ${p.license || 'see source for licence'} · ${p.source || 'Wikimedia Commons'} (cropped)`, W - pad * 2, 2),
     ];
     c.width = W; c.height = H + 84 + credit.length * 30 + 20;
     g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height);
@@ -1119,9 +1242,13 @@
     S.aim = !S.aim; $('aim').classList.toggle('on', S.aim); applyFilter();
     toast(S.aim ? 'Showing only what\'s in front of you' : 'Showing everything nearby');
   };
+  $('askArchives').onclick = () => { render(); $('archivesDialog').showModal(); };
+  $('archives').onclick = () => { if (archivesOn()) setArchives('off'); else if (S.gps) $('askArchives').onclick(); else setArchives('on'); };
+  $('archivesYes').onclick = () => setArchives('on');
+  $('archivesNo').onclick = () => setArchives('off');
   $('vintage').onclick = () => { S.vintage = !S.vintage; $('vintage').classList.toggle('on', S.vintage); S.idx = -1; applyFilter(); toast(S.vintage ? 'Only photos 30+ years old' : 'All years'); };
   $('relocate').onclick = async () => {
-    try { toast('Locating…'); const c = await locate(); loadLocation(c.latitude, c.longitude, ''); }
+    try { toast('Locating…'); const c = await locate(); S.gps = true; loadLocation(c.latitude, c.longitude, ''); }
     catch { toast('Location unavailable'); }
   };
 
@@ -1131,7 +1258,7 @@
     $('sheet').classList.add('hide'); updateCover();
     $('controls').hidden = true; $('filters').setAttribute('aria-expanded','false');
     if (S.test?.nowUrl?.startsWith('blob:')) URL.revokeObjectURL(S.test.nowUrl);
-    S.test = test || null;
+    S.test = test || null; S.gps = false;
     if (S.test) {
       if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; cam.srcObject = null; }
       await loadLocation(lat, lon, name);
@@ -1143,7 +1270,7 @@
     startCamera(token).then(ok => { if (session !== token) return; if (!ok) toast('No camera — showing archive only'); if (S.idx < 0) showNow(); });
     enableCompass();
     if (lat != null) return loadLocation(lat, lon, name);
-    try { const c = await locate(); if (session !== token) return; loadLocation(c.latitude, c.longitude, ''); }
+    try { const c = await locate(); if (session !== token) return; S.gps = true; loadLocation(c.latitude, c.longitude, ''); }
     catch (e) { if (session !== token) return; $('home').click(); toast('Location denied — pick a place instead', 3500); $('sheet').classList.remove('hide'); }
   }
   $('start').onclick = () => begin();
