@@ -97,7 +97,7 @@
   /* Toast / status */
   #toast { position: absolute; left: 50%; bottom: calc(var(--sab) + 190px); transform: translateX(-50%);
     background: var(--pill); border: 1px solid var(--stroke); border-radius: 12px; padding: 8px 14px;
-    font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 86vw; text-align: center; backdrop-filter: blur(8px); }
+    font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 86vw; text-align: center; backdrop-filter: blur(8px); z-index: 6; }
   #toast.show { opacity: 1; }
 
   /* Start / setup sheet */
@@ -128,6 +128,30 @@
     display: none; max-width: 80vw; }
   #empty.show { display: block; }
   #empty b { color: #fff; display: block; font-size: 18px; margin-bottom: 6px; }
+
+  /* Retake: match an archive photo from the same spot */
+  [hidden] { display: none !important; }
+  #retakeBtn { margin-bottom: 10px; }
+  #retake { position: absolute; inset: 0; z-index: 5; background: #000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; padding: calc(var(--sat) + 12px) 12px calc(var(--sab) + 12px); }
+  #rtFrame { position: relative; overflow: hidden; border-radius: 10px; background: #111; flex: none;
+    aspect-ratio: var(--ar); width: min(100vw - 24px, (100vh - 270px) * var(--ar)); }
+  #rtFrame > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #rtOut { min-height: 0; flex: 0 1 auto; max-width: 100%; max-height: calc(100vh - 190px); object-fit: contain; border-radius: 10px;
+    user-select: auto; -webkit-user-select: auto; -webkit-touch-callout: default; }
+  .rtPanel { width: 100%; max-width: 420px; text-align: center; font-size: 13px; color: var(--dim); }
+  .rtPanel label { display: flex; align-items: center; gap: 10px; margin: 10px 0 14px; }
+  .rtPanel input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .rtBtns { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  #rtShoot { width: 68px; height: 68px; border-radius: 50%; border: 4px solid #000; outline: 3px solid #fff; background: #fff; cursor: pointer; }
+  #rtShoot:active { background: var(--accent); }
+  .rtBtns .side { width: 84px; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #retake { flex-direction: row; }
+    #rtFrame { width: min(100vw - 240px, (100vh - 24px) * var(--ar)); }
+    #rtOut { max-width: calc(100vw - 240px); max-height: calc(100vh - 24px); }
+    .rtPanel { width: 200px; }
+  }
 </style>
 </head>
 <body>
@@ -158,6 +182,7 @@
   <div id="toast"></div>
 
   <div id="bottom">
+    <button class="pill on" id="retakeBtn" hidden>Retake this photo</button>
     <div id="caption">Point your camera at a place.</div>
     <div id="timeline"><div id="track"></div></div>
     <div id="controls">
@@ -174,6 +199,33 @@
       </div>
     </div>
     <div id="hint">Swipe <b>left</b> to go back in time · swipe <b>right</b> to return</div>
+  </div>
+
+  <div id="retake" hidden>
+    <div id="rtFrame">
+      <video id="rtCam" autoplay playsinline muted></video>
+      <img id="rtNow" alt="">
+      <img id="rtGhost" alt="">
+    </div>
+    <div class="rtPanel" id="rtAim">
+      <div>Line up the scene with the <b id="rtYear"></b> photo, then shoot.</div>
+      <label>Now <input id="rtFade" type="range" min="0" max="100" value="50" aria-label="Old photo opacity"> Then</label>
+      <div class="rtBtns">
+        <button class="pill side" id="rtCancel">Cancel</button>
+        <button id="rtShoot" aria-label="Take photo"></button>
+        <span class="side"></span>
+      </div>
+    </div>
+    <img id="rtOut" alt="Then and now comparison" hidden>
+    <div class="rtPanel" id="rtDone" hidden>
+      <div>Only on this device until you save or share it.</div>
+      <div class="rtBtns">
+        <button class="pill on" id="rtShare">Share</button>
+        <button class="pill" id="rtSave">Save</button>
+        <button class="pill" id="rtAgain">Try again</button>
+        <button class="pill" id="rtClose">Close</button>
+      </div>
+    </div>
   </div>
 
   <div id="sheet">
@@ -408,6 +460,7 @@
 
   // ---------- Render ----------
   function showNow() {
+    $('retakeBtn').hidden = true;
     Object.values(layers).forEach(l => l.classList.remove('show'));
     if (S.test?.nowUrl) { $('nowImg').src = S.test.nowUrl; $('nowImg').classList.add('show'); } else $('nowImg').classList.remove('show');
     $('vignette').classList.remove('show');
@@ -420,6 +473,7 @@
     document.querySelectorAll('.tick').forEach(t => t.classList.toggle('cur', +t.dataset.i === S.idx));
     if (S.idx < 0) return showNow();
     const p = S.view[S.idx]; if (!p) return showNow();
+    $('retakeBtn').hidden = false;
     const next = S.activeLayer === 'A' ? 'B' : 'A';
     const el = layers[next];
     el.onload = () => {
@@ -451,7 +505,7 @@
   // ---------- Gestures ----------
   let px = null, py = null, pt = 0;
   const stage = $('stage');
-  stage.addEventListener('pointerdown', e => { if (e.target.closest('#bottom,#top,#sheet,.arrow')) return; px = e.clientX; py = e.clientY; pt = Date.now(); });
+  stage.addEventListener('pointerdown', e => { if (e.target.closest('#bottom,#top,#sheet,#retake,.arrow')) return; px = e.clientX; py = e.clientY; pt = Date.now(); });
   stage.addEventListener('pointerup', e => {
     if (px == null) return;
     const dx = e.clientX - px, dy = e.clientY - py, dt = Date.now() - pt; px = null;
@@ -461,7 +515,7 @@
       setTimeout(() => render(), 900);
     }
   });
-  window.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') back(); if (e.key === 'ArrowRight') fwd(); if (e.key === 'Home') go(-1); });
+  window.addEventListener('keydown', e => { if (R) { if (e.key === 'Escape') closeRetake(); return; } if (e.key === 'ArrowLeft') back(); if (e.key === 'ArrowRight') fwd(); if (e.key === 'Home') go(-1); });
   $('prev').onclick = back; $('next').onclick = fwd;
 
   // ---------- Camera ----------
@@ -475,6 +529,134 @@
       return true;
     } catch (e) { console.warn('camera', e); return false; }
   }
+
+  // ---------- Retake (then & now) ----------
+  // Everything here stays on the device: the shot is composed on a canvas and only leaves via Save / Share.
+  let R = null; // { p, then, now, urls, blob, name } while the retake screen is open
+
+  // Canvas needs CORS-readable pixels. Special:Redirect URLs (city indexes) redirect without CORS
+  // headers, so ask the API for the direct thumbnail URL instead.
+  async function fetchPhotoBlob(p) {
+    let url = p.url;
+    if (p.file) {
+      const j = await wm('commons.wikimedia.org', { action: 'query', titles: `File:${p.file}`, prop: 'imageinfo', iiprop: 'url', iiurlwidth: 1280 });
+      const ii = Object.values(j.query?.pages || {})[0]?.imageinfo?.[0];
+      url = ii?.thumburl || ii?.url; if (!url) throw new Error('no image url');
+    }
+    const r = await fetch(url); if (!r.ok) throw new Error(`image ${r.status}`);
+    return r.blob();
+  }
+  async function openRetake() {
+    const p = S.view[S.idx]; if (!p || R) return;
+    if (!S.stream && !S.test?.nowUrl) { toast('Retake needs the camera — try on your phone'); return; }
+    const r = R = { p, urls: [] };
+    const load = async (img, src) => {
+      if (typeof src !== 'string') { src = URL.createObjectURL(src); r.urls.push(src); }
+      img.src = src; await img.decode(); return img;
+    };
+    $('spinner').classList.add('show');
+    try {
+      const [then, now] = await Promise.all([
+        fetchPhotoBlob(p).then(b => load(new Image(), b)),
+        S.test ? (S.test.nowPhoto ? fetchPhotoBlob(S.test.nowPhoto) : Promise.resolve(S.test.nowUrl)).then(b => load(new Image(), b)) : null,
+      ]);
+      if (R !== r) { r.urls.forEach(u => URL.revokeObjectURL(u)); return; }
+      r.then = then; r.now = now;
+    } catch (e) {
+      console.warn('retake', e); r.urls.forEach(u => URL.revokeObjectURL(u));
+      if (R === r) R = null; toast('Could not load this photo for a retake', 3000); return;
+    } finally { $('spinner').classList.remove('show'); }
+    // Frame = the old photo's shape (extreme panoramas are cropped); the camera fills the same frame.
+    r.ar = Math.min(2, Math.max(.5, r.then.naturalWidth / r.then.naturalHeight));
+    $('rtFrame').style.setProperty('--ar', r.ar);
+    $('rtGhost').src = r.then.src; $('rtYear').textContent = `${p.circa ? 'c. ' : ''}${p.year}`;
+    $('rtCam').hidden = !!r.now; $('rtNow').hidden = !r.now;
+    if (r.now) $('rtNow').src = r.now.src; else { $('rtCam').srcObject = S.stream; $('rtCam').play().catch(() => {}); }
+    $('rtFade').value = 50; $('rtFade').oninput();
+    showStep(false); $('retake').hidden = false;
+  }
+  function showStep(done) {
+    $('rtFrame').hidden = $('rtAim').hidden = done; $('rtOut').hidden = $('rtDone').hidden = !done;
+  }
+  function closeRetake() {
+    if (!R) return;
+    R.urls.forEach(u => URL.revokeObjectURL(u)); R = null;
+    $('retake').hidden = true; $('rtCam').srcObject = null;
+    ['rtGhost', 'rtNow', 'rtOut'].forEach(id => $(id).removeAttribute('src'));
+  }
+  // object-fit: cover, for canvas
+  function drawCover(g, src, x, y, w, h) {
+    const sw = src.videoWidth || src.naturalWidth, sh = src.videoHeight || src.naturalHeight;
+    const k = Math.max(w / sw, h / sh), cw = w / k, ch = h / k;
+    g.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, x, y, w, h);
+  }
+  function wrap(g, text, max, lines) {
+    const out = [''];
+    for (const word of text.split(/\s+/)) {
+      const t = out.at(-1) ? out.at(-1) + ' ' + word : word;
+      if (g.measureText(t).width <= max || !out.at(-1)) out[out.length - 1] = t; else out.push(word);
+    }
+    return out.slice(0, lines).map((l, i) => {
+      if (g.measureText(l).width <= max && !(i === lines - 1 && out.length > lines)) return l;
+      while (l && g.measureText(l + '…').width > max) l = l.slice(0, -1);
+      return l + '…';
+    });
+  }
+  // Wide photos are stacked, tall ones go side by side. The credit is part of the image, as the licences require.
+  function compose(p, then, now, ar) {
+    const wide = ar >= 1, gap = 8, pad = 28;
+    const w = wide ? 1200 : 800, h = Math.round(w / ar), W = wide ? w : w * 2 + gap, H = wide ? h * 2 + gap : h;
+    const font = (px, wt = 400) => `${wt} ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    g.font = font(22);
+    const credit = [
+      ...wrap(g, `Then: “${p.title}”`, W - pad * 2, 2),
+      ...wrap(g, `${p.artist || 'Unknown author'} · ${p.license || 'see source for licence'} · Wikimedia Commons (cropped)`, W - pad * 2, 2),
+    ];
+    c.width = W; c.height = H + 84 + credit.length * 30 + 20;
+    g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height);
+    const x2 = wide ? 0 : w + gap, y2 = wide ? h + gap : 0;
+    drawCover(g, then, 0, 0, w, h); drawCover(g, now, x2, y2, w, h);
+    const tag = (text, x, y) => {
+      g.font = font(44, 700); const tw = g.measureText(text).width;
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x + 20, y + 20, tw + 32, 64);
+      g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(text, x + 36, y + 53);
+    };
+    tag(`${p.circa ? 'c. ' : ''}${p.year}`, 0, 0);
+    tag(S.test ? 'Test view' : String(new Date().getFullYear()), x2, y2);
+    g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.font = font(32, 600);
+    g.fillText(wrap(g, S.placeName || 'Then & now', W - pad * 2 - 140, 1)[0], pad, H + 56);
+    g.fillStyle = '#ffcf5c'; g.textAlign = 'right'; g.fillText('Rewind', W - pad, H + 56); g.textAlign = 'left';
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = font(22);
+    credit.forEach((l, i) => g.fillText(l, pad, H + 94 + i * 30));
+    return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', .92));
+  }
+  async function shoot() {
+    const r = R; if (!r || r.busy) return;
+    const now = r.now || $('rtCam');
+    if (!r.now && (!now.videoWidth || S.stream?.getVideoTracks()[0]?.readyState !== 'live')) { toast('Camera isn’t ready yet'); return; }
+    r.busy = true;
+    try {
+      const blob = await compose(r.p, r.then, now, r.ar);
+      if (R !== r) return;
+      const slug = (S.placeName || 'place').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+      r.file = new File([blob], `rewind-${slug || 'place'}-${r.p.year}.jpg`, { type: 'image/jpeg' });
+      r.out = URL.createObjectURL(blob); r.urls.push(r.out);
+      $('rtOut').src = r.out;
+      $('rtShare').hidden = !navigator.canShare?.({ files: [r.file] });
+      showStep(true);
+      if (navigator.vibrate) try { navigator.vibrate(20); } catch {}
+    } catch (e) { console.warn('retake', e); toast('Could not create the comparison'); }
+    finally { r.busy = false; }
+  }
+  $('retakeBtn').onclick = openRetake; $('rtCancel').onclick = $('rtClose').onclick = closeRetake;
+  $('rtFade').oninput = () => { $('rtGhost').style.opacity = $('rtFade').value / 100; };
+  $('rtShoot').onclick = shoot; $('rtAgain').onclick = () => showStep(false);
+  $('rtSave').onclick = () => { const a = document.createElement('a'); a.href = R.out; a.download = R.file.name; a.click(); };
+  $('rtShare').onclick = async () => {
+    try { await navigator.share({ files: [R.file] }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Sharing failed — try Save instead'); }
+  };
 
   // ---------- Location ----------
   function locate() {
@@ -536,7 +718,7 @@
     if (S.test) {
       if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; cam.srcObject = null; }
       await loadLocation(lat, lon, name);
-      if (S.test.useNewest && S.photos.length) { const p = S.photos[0]; S.test.nowUrl = p.url; S.test.nowLabel = `${p.year} archive photo`; S.photos = S.photos.slice(1); applyFilter(); }
+      if (S.test.useNewest && S.photos.length) { const p = S.photos[0]; S.test.nowUrl = p.url; S.test.nowPhoto = p; S.test.nowLabel = `${p.year} archive photo`; S.photos = S.photos.slice(1); applyFilter(); }
       showNow(); toast(`Test mode · standing at ${name}`, 3000); return;
     }
     startCamera().then(ok => { if (!ok) toast('No camera — showing archive only'); if (S.idx < 0) showNow(); });
@@ -565,7 +747,7 @@
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // Keep video alive when returning to tab
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.stream) cam.play().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.stream) { cam.play().catch(() => {}); if (R && !R.now) $('rtCam').play().catch(() => {}); } });
 })();
 </script>
 </body>
