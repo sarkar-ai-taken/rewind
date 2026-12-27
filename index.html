@@ -25,7 +25,7 @@
   #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #cam.mirror { transform: scaleX(-1); }
 
-  /* Photo layers — two for crossfade */
+  /* Photo layers — two for the crossfade, one to hold the last photo while the next loads */
   .layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
     opacity: 0; transition: opacity .35s ease, transform .35s ease; background: #000; }
   .layer.show { opacity: 1; }
@@ -223,6 +223,7 @@
   <img id="nowImg" class="layer" alt="" style="transition:none;filter:none">
   <img id="layerA" class="layer old" alt="">
   <img id="layerB" class="layer old" alt="">
+  <img id="layerC" class="layer old" alt="">
   <div id="vignette"></div>
 
 
@@ -373,7 +374,7 @@
     stream: null, fetchSeq: 0,
   };
   const $ = (id) => document.getElementById(id);
-  const cam = $('cam'), layers = [$('layerA'), $('layerB')];
+  const cam = $('cam'), layers = [$('layerA'), $('layerB'), $('layerC')];
   const yearEl = $('year'), caption = $('caption'), toastEl = $('toast');
 
   // ---------- Utils ----------
@@ -843,7 +844,7 @@
   }
 
 
-  let position = -1, frame = 0, drag = null, wheelTimer = 0;
+  let position = -1, frame = 0, drag = null, wheelTimer = 0, ahead = 0;
   const wrapIndex = n => {
     const count = S.view.length + 1;
     return ((n + 1) % count + count) % count - 1;
@@ -904,14 +905,15 @@
     caption.title = [p.title,p.desc,...bits].filter(Boolean).join(' · ');
   }
 
-  // Only two neighbouring images are composited. Keep the decoded neighbour
-  // visible until the incoming frame loads, even when the user reverses.
+  // Two neighbouring photos are blended. `held` is the last photo that was fully shown: it stays up
+  // while the next one loads, so the camera never shows through between photos.
+  let held = null;
   function blend(value) {
     const a = Math.floor(value), fraction = value - a;
     const left = S.view[wrapIndex(a)], right = S.view[wrapIndex(a+1)];
-    const first = layers.find(el => left && el.dataset.url === left.url) ||
-      layers.find(el => !right || el.dataset.url !== right.url) || layers[0];
-    const second = layers.find(el => el !== first);
+    const showing = p => p && layers.find(el => el.dataset.url === p.url);
+    const first = showing(left) || layers.find(el => el !== held && el !== showing(right));
+    const second = [showing(right), ...layers].find(el => el && el !== first && (el !== held || el === showing(right)));
     function prepare(el,p) {
       if (!p) return false;
       if (el.dataset.url !== p.url) {
@@ -919,6 +921,7 @@
         el.onload = () => blend(position);
         el.onerror = () => {
           navigator.serviceWorker?.controller?.postMessage({drop:p.url});
+          blend(position); // stop holding: another photo must not pass for this one
           if (S.view[S.idx] === p) toast(navigator.onLine ? 'Could not load this photo' : 'You’re offline and this photo isn’t saved on this phone',3000);
         };
         el.src = p.url;
@@ -930,9 +933,12 @@
       el.classList.toggle('show',alpha > 0);
       el.style.opacity = alpha;
     };
-    if (readyB && second.previousElementSibling !== first) first.after(second);
-    opacity(first,readyA ? (right ? 1 : 1-fraction) : 0);
-    opacity(second,readyB ? (left && !readyA ? 1 : fraction) : 0);
+    const base = readyA ? first : left && !first.complete && held !== second ? held : null;
+    if (base && readyB && !(base.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)) base.after(second);
+    for (const el of layers) opacity(el, el === base ? (right ? 1 : 1-fraction) : el === second && readyB ? (left && !base ? 1 : fraction) : 0);
+    if (readyA) held = first;
+    else if (left && readyB && !base) held = second;
+    else if (!left && !fraction) held = null; // back on the camera
     $('vignette').classList.toggle('show',!!S.view[S.idx]);
   }
   function paint(value,force=false) {
@@ -941,6 +947,9 @@
     if (idx !== S.idx || force) {
       S.idx = idx;
       describe();
+      // Once the user pauses, fetch the photos either side.
+      clearTimeout(ahead);
+      ahead = setTimeout(() => { if (S.idx >= 0) for (const n of [1, 2, -1]) if (S.view[S.idx + n]) new Image().src = S.view[S.idx + n].url; }, 150);
       // Allow a failed frame to retry on the next visit.
       for (const el of layers) if (el.complete && !el.naturalWidth) delete el.dataset.url;
     }
