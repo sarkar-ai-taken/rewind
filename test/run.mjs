@@ -27,7 +27,7 @@ const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stre
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 47.6097, longitude: -122.3422 }, permissions: ['geolocation', 'camera'] });
 await ctx.route(/\/data\/seattle\.json$/, async r => r.fulfill({ contentType: 'application/json', body: await readFile(path.join(root, 'test/fixtures/seattle-sample.json')) }));
 await ctx.route(/commons\.wikimedia\.org\/w\/index\.php\?title=Special:Redirect/, r => { const m = decodeURIComponent(r.request().url()).match(/file\/(.+?)&/); r.fulfill({ contentType: 'image/svg+xml', body: placeholder(m ? m[1].replace(/ sample\.jpg$/, '') : '?') }); });
-await ctx.route(/en\.wikipedia\.org\/w\/api\.php/, r => r.fulfill({ json: { query: { geosearch: [{ title: 'Pike Place Market' }] } } }));
+await ctx.route(/en\.wikipedia\.org\/w\/api\.php/, r => r.fulfill({ json: { query: { geosearch: [{ title: 'Le Panier' }] } } })); // the nearest article is a bakery
 // Live search should NOT be needed inside an indexed city; Retake looks up direct (CORS-readable) image URLs here.
 await ctx.route(/commons\.wikimedia\.org\/w\/api\.php/, r => { const f = new URL(r.request().url()).searchParams.get('titles'); r.fulfill({ json: { query: { pages: f ? { 1: { imageinfo: [{ thumburl: `https://thumb.wikimedia.org/${encodeURIComponent(f)}` }] } } : {} } } }); });
 await ctx.route(/thumb\.wikimedia\.org/, r => r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: placeholder('THEN', 'rgb(200,0,0)') }));
@@ -77,8 +77,15 @@ check('denied location keeps bundled timeline',await paris.evaluate(()=>window.l
 await welcome.close();
 
 await page.screenshot({path:path.join(root,'test/last-home.png')});
+for (const [where, latitude, longitude, want] of [['away from landmarks', 47.6155, -122.3210, 'Seattle, WA'], ['in a small Indian town', 27.7028, 81.9343, 'Bhinga, Uttar Pradesh'], ['outside every city', 0, -30, 'Le Panier']]) {
+  const c = await browser.newContext({ geolocation: { latitude, longitude }, permissions: ['geolocation'] });
+  await c.route(/wiki(pedia|media)\.org\//, r => r.fulfill({ json: { query: { geosearch: [{ title: 'Le Panier' }], pages: {} } } }));
+  const p = await c.newPage(); await p.goto(base); await p.waitForSelector('#demos .pill'); await p.click('#start');
+  const got = await p.waitForFunction(() => { const t = document.querySelector('#place .name').textContent; return t !== 'Locating…' && t; }).then(h => h.jsonValue());
+  check(`place name ${where}`, got === want, got); await c.close();
+}
 await page.click('#start'); await page.waitForTimeout(1500);
-check('place resolved', (await page.textContent('#place .name')) === 'Pike Place Market');
+check('place is named after the landmark, not the nearest article', (await page.textContent('#place .name')) === 'Pike Place Market');
 check('uses the Seattle index, not live API', (await page.textContent('#caption')).includes('Seattle index'), await page.textContent('#caption'));
 const ticks = await page.$$eval('.tick:not(.now)', t => t.length);
 check('6 photos within 400 m (Space Needle excluded)', ticks === 6, `got ${ticks}`);

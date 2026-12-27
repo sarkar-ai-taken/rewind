@@ -503,6 +503,17 @@
   function cityFor(lat, lon) { return S.cities.find(c => c.indexed && inBox(c, lat, lon)); }
   // City areas overlap (Delhi / New Delhi, suburbs), so take the one whose centre is closest.
   const nearestCity = (lat, lon) => S.cities.filter(c => c.center && inBox(c, lat, lon)).sort((a, b) => distM(lat, lon, ...a.center) - distM(lat, lon, ...b.center))[0];
+  // Name a GPS position after a known landmark within 200 m, else its city. Wikipedia's nearest article can be any
+  // small shop, so it is only used outside every listed city.
+  const cityLabel = (lat, lon) => (nearestCity(lat, lon)?.name || '').replace(/, IN$| \([^)]*\)$/, '');
+  function nearestSpot(lat, lon) {
+    let best = '', min = 200;
+    for (const c of S.cities) for (const [n, la, lo] of (c.spots || [])) {
+      if (Math.abs(la - lat) > .002 || n.endsWith(' centre')) continue; // .002° ≈ 220 m
+      const d = distM(lat, lon, la, lo); if (d < min) { min = d; best = n; }
+    }
+    return best;
+  }
   async function loadIndex(city) {
     if (S.indexes[city.slug]) return S.indexes[city.slug];
     const j = await (await fetch(`data/${city.slug}.json`)).json();
@@ -537,7 +548,7 @@
       const photosP = city ? loadIndex(city).then(idx => { S.source = `${city.name.split(',')[0]} index · ${idx.meta.built}`; return fromIndex(idx, lat, lon, S.radius); })
                                             .catch(e => { console.warn('index unavailable, using live API', e); return live(); })
                            : live();
-      const [photos, pname] = await Promise.all([photosP, name ? Promise.resolve(name) : fetchPlaceName(lat, lon)]);
+      const [photos, pname] = await Promise.all([photosP, name || nearestSpot(lat, lon) || cityLabel(lat, lon) || fetchPlaceName(lat, lon)]);
       if (seq !== S.fetchSeq) return;
       S.placeName = pname || name || 'Unknown place';
       $('place').querySelector('.name').textContent = S.placeName;
