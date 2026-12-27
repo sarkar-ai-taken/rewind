@@ -21,7 +21,7 @@ The viewer uses vanilla JavaScript, CSS and HTML in `index.html`. The welcome sc
 
 ## City indexes (the ingestion pipeline)
 
-Live API calls are fine for a demo, but in the field they're slow, capped at 50 results, and flaky on bad signal. So cities get **pre-built indexes**: one JSON file per city with every geo-tagged, dated Commons photo inside the city's bounding box. The app loads the index for whichever city contains your GPS fix (one request, cached by the service worker) and filters by distance/bearing locally; anywhere un-indexed it falls back to the live API.
+Live API calls are fine for a demo, but in the field they're slow, limited to the 200 nearest photos, and flaky on bad signal. So cities get **pre-built indexes**: one JSON file per city with every geo-tagged, dated Commons photo inside the city's bounding box. The app loads the index for whichever city contains your GPS fix (one request, cached by the service worker) and filters by distance/bearing locally; anywhere un-indexed it falls back to the live API.
 
 ```
 data/cities.json      registry: slug, name, bbox [S,W,N,E], demo spots, indexed: true/false
@@ -79,17 +79,20 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 | Tap the Rewind logo | Stop the camera and choose another place |
 | **Filters** | Show radius, Vintage, Aim and GPS controls |
 | Tap a stationary photo | Peek at the live camera for ~1 s |
-| Tap a filmstrip thumbnail | Jump to that photo |
+| Tap the timeline | Jump to the nearest dot. Each dot is a photo; thicker bunches mean more photos from those years |
 | **Retake this photo** | Line up the live view with the old photo, shoot, and save or share a then-and-now image |
 | `Home` | Back to *now* |
 | 150 m / 400 m / 1 km / 3 km | Search radius |
 | **Vintage** | Only photos 30+ years old |
 | **Aim** | Only photos in the direction you're facing |
+| **More archives** | Also search PastVu and Panoramax |
 | ⟳ | Re-acquire GPS |
 
 ## Data & limits
 
-- **Source:** Wikimedia Commons geo-tagged files. Indexed cities get everything in the bbox; live mode is capped at 50 per query. Coverage is deep for landmarks and thin for ordinary streets.
+- **Source:** Wikimedia Commons geo-tagged files. Indexed cities get everything in the bbox; live mode shows the 50 nearest first, then loads up to 200 in the background. Near a known landmark, Rewind also searches Commons by the landmark's name for photos with no coordinates; those are marked *location approximate*. Coverage is deep for landmarks and thin for ordinary streets.
+- **Other archives:** [PastVu](https://pastvu.com) (historic photos) and [Panoramax](https://panoramax.fr) (recent street views, 360° images skipped) are searched too. Your own position is only sent to them after you agree, rounded to about 100 m. Turn them off with **Filters → More archives**.
+- **PastVu terms:** its [rules](https://docs.pastvu.com/en/rules) allow personal, non-commercial use only. Photos link back to their PastVu page, and Retake is off for them. A commercial version of Rewind would need permission from each rights holder.
 - **Dates** are as good as the uploader's metadata. Expect some *circa*.
 - **No scene recognition yet.** The app knows *where you are* and *which way you face*, not *what's in frame*. See roadmap.
 - **Offline:** the last 100 photos loaded are kept on the phone by `sw.js`, along with the city index, so an indexed place you've already browsed works without signal. Un-indexed places still need a connection for the search.
@@ -108,7 +111,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 
 ## License
 
-MIT for the code. City data: [GeoNames](https://www.geonames.org) (CC BY 4.0), Wikidata and Wikipedia; see [data/README.md](data/README.md). Photos remain under their individual Commons licenses — the caption links each one back to its source page.
+MIT for the code. City data: [GeoNames](https://www.geonames.org) (CC BY 4.0), Wikidata and Wikipedia; see [data/README.md](data/README.md). Photos remain under their own terms (individual Commons and Panoramax licences; personal, non-commercial use for PastVu) — the caption links each one back to its source page.
 
 ## Welcome photographs
 
