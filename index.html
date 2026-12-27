@@ -154,6 +154,8 @@
   #sheet::before { content:""; z-index:-1; background:linear-gradient(#100d0a88,transparent 28%,#0c0a08db 82%,#0c0a08) }
   .skyline { z-index:-2; object-fit:cover; opacity:0; transition:opacity .85s ease }
   .skyline.current { opacity:1 }
+  /* The 1903 view is half sky: on tall screens lift it so the houses clear the text. */
+  @media(max-width:870px) and (orientation:portrait){ .tallSky { top:-45vh; height:130vh; object-position:27% 50% !important } }
   .mast { display:flex; justify-content:space-between; align-items:center }
   .cover { font-size:13px; line-height:1.65 }
   #coverPlace { text-transform:uppercase }
@@ -289,7 +291,7 @@
   </div>
 
   <div id="sheet">
-    <img class="skyline current" src="covers/1903.jpg" alt="" style="object-position:42% 65%">
+    <img class="skyline tallSky current" src="covers/1903.jpg" alt="" style="object-position:42% 65%">
     <img class="skyline" src="covers/1936.jpg" alt="" style="object-position:25% 50%">
     <img class="skyline" src="covers/1992.jpg" alt="" style="object-position:23% 37%">
     <img class="skyline" src="covers/2010.jpg" alt="" style="object-position:36% 47%">
