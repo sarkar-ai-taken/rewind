@@ -64,6 +64,35 @@ check('test mode: #nowImg visible', await page.$eval('#nowImg', e => e.classList
 await swipe(-1); check('test mode swipe → 1962', (await year()) === '1962', await year());
 await page.screenshot({ path: path.join(root, 'test/last-testmode.png') });
 
+// ---- phone cache (service worker; the app itself only registers it on https) ----
+{
+  let hits = 0, broken = false;
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await c2.route(/\/data\/seattle\.json$/, async r => r.fulfill({ contentType: 'application/json', body: await readFile(path.join(root, 'test/fixtures/seattle-sample.json')) }));
+  await c2.route(/wikimedia\.org\/|wikipedia\.org\//, r => {
+    if (!/Special:Redirect/.test(decodeURIComponent(r.request().url()))) return r.fulfill({ json: { query: { pages: {} } } });
+    hits++; return broken ? r.fulfill({ status: 429, contentType: 'text/plain', body: 'slow down' }) : r.fulfill({ contentType: 'image/svg+xml', body: placeholder('cached') });
+  });
+  const p2 = await c2.newPage();
+  const saved = () => p2.evaluate(async () => (await (await caches.open('rewind-photos-v1')).keys()).map(k => decodeURIComponent(k.url)));
+  const open = async () => { await p2.reload(); await p2.click('#demos .pill'); await p2.waitForFunction(() => document.querySelectorAll('.tick').length === 7); };
+  await p2.goto(base);
+  await p2.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.oncontrollerchange = r; }); });
+  await open(); await p2.keyboard.press('ArrowLeft'); await p2.waitForSelector('.layer.old.show'); await p2.waitForTimeout(500);
+  const n = (await saved()).length; check('cache: viewed photos are saved', n > 0 && hits > 0, `${n} saved`);
+  const h = hits; await p2.setViewportSize({ width: 844, height: 390 }); await c2.setOffline(true); broken = true;
+  await open(); await p2.keyboard.press('ArrowLeft'); await p2.waitForSelector('.layer.old.show');
+  check('cache: works offline, rotated', hits === h, `${hits - h} network requests`);
+  await c2.setOffline(false);
+  await p2.evaluate(() => caches.delete('rewind-photos-v1')); await open();
+  await p2.keyboard.press('ArrowLeft'); await p2.waitForFunction(() => /Could not load/.test(document.getElementById('toast').textContent)); await p2.waitForTimeout(300);
+  check('cache: a failed photo is not kept', !(await saved()).some(u => u.includes('2024')));
+  await p2.evaluate(async () => { const c = await caches.open('rewind-photos-v1'); for (let i = 0; i < 120; i++) await c.put(`https://x.test/${i}`, new Response('x')); });
+  broken = false; await open(); await p2.keyboard.press('ArrowLeft'); await p2.waitForSelector('.layer.old.show'); await p2.waitForTimeout(500);
+  const left = await saved(); check('cache: capped at 100, newest kept', left.length === 100 && left.some(u => u.includes('2024')), `${left.length}`);
+  await c2.close();
+}
+
 check('no console errors', errors.length === 0, errors.join(' | '));
 await browser.close(); server.close();
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');

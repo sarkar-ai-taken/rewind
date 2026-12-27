@@ -85,6 +85,7 @@ Open `http://localhost:8000`, pick a demo location (Pike Place Market, Times Squ
 - **Source:** Wikimedia Commons geo-tagged files. Indexed cities get everything in the bbox; live mode is capped at 50 per query. Coverage is deep for landmarks and thin for ordinary streets.
 - **Dates** are as good as the uploader's metadata. Expect some *circa*.
 - **No scene recognition yet.** The app knows *where you are* and *which way you face*, not *what's in frame*. See roadmap.
+- **Offline:** the last 100 photos loaded are kept on the phone by `sw.js`, along with the city index, so an indexed place you've already browsed works without signal. Un-indexed places still need a connection for the search.
 - Commons API is called anonymously with CORS (`origin=*`); be a good citizen and don't hammer it.
 
 ## Roadmap
