@@ -383,7 +383,8 @@
     return 2 * R * Math.asin(Math.sqrt(a));
   }
   function angDiff(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
-  function stripHtml(s) { const d = document.createElement('div'); d.innerHTML = s || ''; return (d.textContent || '').trim(); }
+  // DOMParser documents are inert: unlike innerHTML on a detached element, nothing in the text loads or runs.
+  function stripHtml(s) { return new DOMParser().parseFromString(s || '', 'text/html').body.textContent.trim(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   // Pull a plausible year from messy metadata. Handles "1908", "circa 1900", "2015-06-12 14:03:22", "between 1900 and 1910".
@@ -780,7 +781,7 @@
     const p = S.view[S.idx];
     if (!p) return showNow();
     $('retakeBtn').hidden = false;
-    yearEl.innerHTML = (p.circa ? '<span class="ca">circa</span>' : '') + p.year;
+    yearEl.innerHTML = (p.circa ? '<span class="ca">circa</span>' : '') + esc(p.year);
     const bits = [p.dist == null ? '' : Math.round(p.dist) + ' m away', p.artist, p.license].filter(Boolean);
     caption.innerHTML = '<b class="title">' + esc(p.title) + '</b><a target="_blank" rel="noopener" href="' +
       esc(p.page) + '">Commons ↗</a> · ' + esc(bits.join(' · ')) + (p.desc ? ' — ' + esc(p.desc) : '');

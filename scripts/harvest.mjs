@@ -63,7 +63,9 @@ async function api(params) {
   }
   return j;
 }
-const stripHtml = s => String(s || '').replace(/<[^>]+>/g, '').replace(/https?:\/\/\S+/g, '').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+// Repeat until stable: removing one tag can join the pieces of another.
+function stripTags(s) { let prev; do { prev = s; s = s.replace(/<[^>]+>/g, ''); } while (s !== prev); return s; }
+const stripHtml = s => stripTags(String(s || '')).replace(/https?:\/\/\S+/g, '').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 function parseYear(meta, ts) {
   const src = stripHtml(meta.DateTimeOriginal?.value) || stripHtml(meta.DateTime?.value) || '';
   const circa = /\b(circa|ca\.?|c\.|about|approx|between)\b/i.test(src) || /\?/.test(src);
