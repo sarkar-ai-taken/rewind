@@ -105,7 +105,7 @@
     background: rgba(0,0,0,.6); backdrop-filter: blur(6px); z-index: 10; }
   #sheet.hide { display: none; }
   .card { width: 100%; max-width: 520px; background: #141414; border-radius: 22px 22px 0 0; padding: 22px 20px calc(var(--sab) + 22px);
-    border-top: 1px solid var(--stroke); }
+    border-top: 1px solid var(--stroke); max-height: 100%; overflow-y: auto; touch-action: pan-y; }
   .card h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; }
   .card p { margin: 0 0 16px; color: var(--dim); }
   .btn { display: block; width: 100%; padding: 14px; border-radius: 14px; border: 0; font-size: 16px; font-weight: 600;
@@ -241,8 +241,12 @@
       <div id="testbox" style="margin-top:14px;padding:12px;border:1px dashed var(--stroke);border-radius:14px">
         <div style="font-weight:600;margin-bottom:6px">Not at the place? Test mode</div>
         <div style="color:var(--dim);font-size:13px;margin-bottom:8px">Pretend you're standing at a spot. The "now" view becomes a sample picture instead of the camera.</div>
+        <div class="row" style="margin-bottom:8px">
+          <input id="testCity" list="cityList" autocomplete="off" placeholder="Search cities" aria-label="City">
+          <datalist id="cityList"></datalist>
+        </div>
         <div class="row">
-          <select id="testSpot" style="flex:1;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:#0d0d0d;color:#fff;font-size:15px"></select>
+          <select id="testSpot" aria-label="Spot" style="flex:1;padding:12px;border-radius:14px;border:1px solid var(--stroke);background:#0d0d0d;color:#fff;font-size:15px"></select>
         </div>
         <div class="row" style="margin-top:8px">
           <button class="btn ghost" id="testNewest" style="flex:1;margin:0">Use newest archive photo as view</button>
@@ -372,6 +376,7 @@
 
   // ---------- City indexes (data/cities.json + data/<slug>.json) ----------
   const inBox = (c, lat, lon) => lat >= c.bbox[0] && lon >= c.bbox[1] && lat <= c.bbox[2] && lon <= c.bbox[3];
+  let citiesReady;
   async function loadCities() {
     try { const j = await (await fetch('data/cities.json', { cache: 'no-cache' })).json(); S.cities = j.cities || []; } catch { S.cities = []; }
     const d = $('demos'); d.innerHTML = '';
@@ -380,9 +385,30 @@
         const b = document.createElement('button'); b.className = 'pill'; b.textContent = n; b.dataset.ll = `${la},${lo},${n}`; d.appendChild(b);
       }
     bindDemos();
-    const sel = $('testSpot'); sel.innerHTML = '';
-    for (const c of S.cities) for (const [n, la, lo] of (c.spots || [])) { const o = document.createElement('option'); o.value = `${la},${lo},${n}`; o.textContent = `${n} — ${c.name.split(',')[0]}${c.indexed ? '' : ' (live API)'}`; sel.appendChild(o); }
+    if (S.cities.length) { $('testCity').placeholder = `Search ${S.cities.length.toLocaleString()} cities`; pickTestCity(S.cities[0]); }
   }
+  // Test mode: type a city (thousands of them, so only the best matches are listed), then pick one of its spots.
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function findCities(q, max = 20) {
+    q = plain(q.trim()); if (!q) return [];
+    const starts = [], has = [];
+    for (const c of S.cities) { const n = plain(c.name); if (n === q) return [c]; if (n.startsWith(q)) starts.push(c); else if (n.includes(q)) has.push(c); }
+    const known = (a, b) => (b.spots?.length || 0) - (a.spots?.length || 0); // better-known places have more spots
+    return starts.sort(known).concat(has.sort(known)).slice(0, max);
+  }
+  function pickTestCity(c) {
+    $('testCity').value = c.name; const sel = $('testSpot'); sel.innerHTML = '';
+    for (const [n, la, lo] of (c.spots || [])) { const o = document.createElement('option'); o.value = `${la},${lo},${n}`; o.textContent = `${n}${c.indexed ? '' : ' (live API)'}`; sel.appendChild(o); }
+    S.testCity = c;
+  }
+  $('testCity').onfocus = e => e.target.select();
+  $('testCity').oninput = e => {
+    const m = findCities(e.target.value);
+    if (m.length === 1 && plain(m[0].name) === plain(e.target.value.trim())) return pickTestCity(m[0]);
+    $('cityList').replaceChildren(...m.map(c => { const o = document.createElement('option'); o.value = c.name; return o; }));
+  };
+  // Leaving the field half-typed takes the best match, or puts the previous city back.
+  $('testCity').onchange = e => { const c = findCities(e.target.value)[0] || S.testCity; if (c) pickTestCity(c); };
   function cityFor(lat, lon) { return S.cities.find(c => c.indexed && inBox(c, lat, lon)); }
   async function loadIndex(city) {
     if (S.indexes[city.slug]) return S.indexes[city.slug];
@@ -412,6 +438,7 @@
     $('spinner').classList.add('show'); $('empty').classList.remove('show');
     showNow();
     try {
+      await citiesReady; if (seq !== S.fetchSeq) return;
       const city = cityFor(lat, lon);
       const live = () => fetchPhotos(lat, lon, S.radius).then(p => { S.source = 'live Commons'; return p; });
       const photosP = city ? loadIndex(city).then(idx => { S.source = `${city.name.split(',')[0]} index · ${idx.meta.built}`; return fromIndex(idx, lat, lon, S.radius); })
@@ -743,7 +770,7 @@
   $('testFile').onchange = e => { const f = e.target.files[0]; if (!f) return; begin({ ...testSpot(), test: { nowUrl: URL.createObjectURL(f), nowLabel: 'your photo' } }); };
   // Deep link: index.html#test opens straight into test mode at the first spot
   if (location.hash === '#test') setTimeout(() => $('testbox').scrollIntoView(), 300);
-  loadCities();
+  citiesReady = loadCities();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // Keep video alive when returning to tab
